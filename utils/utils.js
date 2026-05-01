@@ -3,7 +3,7 @@ dotenv.config();
 import log from "./log.js";
 import path, { dirname } from "path";
 import fs from "fs-extra";
-import { fileURLToPath } from "url";
+import { fileURLToPath, pathToFileURL } from "url";
 import font from "./fonts.js";
 import axios from "axios";
 import FormData from "form-data";
@@ -22,7 +22,7 @@ class Utils {
             for (const file of commandFiles) {
                 try {
                     const filePath = path.join(commandsPath, file);
-                    const commandModule = await import(filePath);
+                    const commandModule = await import(pathToFileURL(filePath).href);
                     const command = commandModule.default;
                     if (!command) {
                         throw new Error(
@@ -89,7 +89,7 @@ class Utils {
         for (const file of eventFiles) {
             try {
                 const filePath = path.join(eventsPath, file);
-                const eventModule = await import(filePath);
+                const eventModule = await import(pathToFileURL(filePath).href);
                 const event = eventModule.default;
                 if (!event) {
                     throw new Error(`Error: ${file} does not export anything!`);

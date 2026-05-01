@@ -21,6 +21,14 @@ export default {
   async onRun({ sock, event, args }) {
     const chatId = event.key.remoteJid;
 
+    const quotedMessage = event.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+    const quotedText = quotedMessage?.conversation || quotedMessage?.extendedTextMessage?.text || "";
+
+    if (quotedText && (args.length === 0 || (args.length === 1 && ["-v", "-a", "audio", "video"].includes(args[0].toLowerCase())))) {
+        if (args.length === 0) args.push("-v");
+        args.push(...quotedText.trim().split(" "));
+    }
+
     if (args.length === 0) {
       return await sock.sendMessage(
         chatId,

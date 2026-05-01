@@ -38,47 +38,33 @@ async function handler({
         cooldowns[cooldownKey] = now + cooldownTime * 1000;
 
         const role = command.config?.role || 0;
-        if (threadID.endsWith("@g.us")) {
-            const metadata = await sock.groupMetadata(threadID);
-            const groupAdmins = metadata.participants
-                .filter(ad => ad.admin !== null)
-                .map(uid => uid.id);
+        
+        const cleanSender = senderID.replace("@lid", "").split(":")[0].split("@")[0];
 
-            if (role == 1) {
-                if (!admins.includes(senderID.replace("@lid", ""))) {
-                    return message.reply(
-                        "❌ | the command that you are using can only be used by bot admins"
-                    );
-                }
+        if (role === 1 || role === 3) {
+            const adminList = role === 3 ? global.client.config.admins : admins;
+            if (!adminList.includes(cleanSender) && !event.key.fromMe) {
+                return message.reply(
+                    `❌ | the command that you are using can only be used by ${role === 3 ? "super admins" : "bot admins"}`
+                );
             }
+        }
 
-            if (role == 2) {
-                if (!groupAdmins.includes(senderID)) {
+        if (threadID.endsWith("@g.us")) {
+            if (role === 2) {
+                const metadata = await sock.groupMetadata(threadID);
+                const groupAdmins = metadata.participants
+                    .filter(ad => ad.admin !== null)
+                    .map(uid => uid.id.replace("@lid", "").split(":")[0].split("@")[0]);
+
+                if (!groupAdmins.includes(cleanSender) && !admins.includes(cleanSender)) {
                     return message.reply(
                         "❌ | the command that you are using can only be used by group admins"
                     );
                 }
             }
-
-            if (role == 3) {
-                if (
-                    !global.client.config.admins.includes(
-                        senderID.replace("@lid", "")
-                    )
-                ) {
-                    return message.reply(
-                        "❌ | the command that you are using can only be used by super admins"
-                    );
-                }
-            }
-        } else {
-            if (role == 1) {
-                if (!event.key.fromMe) {
-                    return message.reply(
-                        "❌ | the command that you are using can only be used by bot admins"
-                    );
-                }
-            }
+        } else if (role === 2) {
+            return message.reply("❌ | this command can only be used in groups!");
         }
 
         if (command?.onLoad) {

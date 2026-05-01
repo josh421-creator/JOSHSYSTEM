@@ -46,10 +46,11 @@ class MessageHandler {
             if (
                 global.client.config.private &&
                 !this.admins.includes(cleanSender) &&
+                !(global.client.config.whitelist?.ids || []).includes(cleanSender) &&
                 args.startsWith(this.prefix)
             ) {
                 return message.send(
-                    `❌ | Only admins of this account can use the bot`
+                    `❌ | Only admins and whitelisted users can use the bot!`
                 );
             }
 

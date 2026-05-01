@@ -2,7 +2,7 @@ import fs from "fs-extra";
 import path, { dirname } from "path";
 import axios from "axios";
 import { PasteClient } from "pastebin-api";
-import { fileURLToPath } from "url";
+import { fileURLToPath, pathToFileURL } from "url";
 
 const client = new PasteClient(
     global.client.config.keys.pastebin || process.env.PASTEBIN_KEY
@@ -55,7 +55,7 @@ export default {
                     }
                     await fs.writeFile(commandPath, code);
                     try {
-                        const commandModule = await import(commandPath);
+                        const commandModule = await import(pathToFileURL(commandPath).href);
                         if (fs.existsSync(commandPath)) {
                             const command = commandModule.default;
                             if (!command.config) {
@@ -90,7 +90,7 @@ export default {
                     if (fs.existsSync(unloadCommandPath)) {
                         try {
                             const commandModule = await import(
-                                unloadCommandPath
+                                pathToFileURL(unloadCommandPath).href
                             );
                             const command = commandModule.default;
                             global.client.config.unloadedCmds.push(
@@ -155,7 +155,7 @@ export default {
                     const loadCommandPath = path.join(cmdsPath, args[1]);
                     if (fs.existsSync(loadCommandPath)) {
                         try {
-                            const commandModule = await import(loadCommandPath);
+                            const commandModule = await import(pathToFileURL(loadCommandPath).href);
                             const command = commandModule.default;
                             global.client.commands.set(
                                 command.config.name,

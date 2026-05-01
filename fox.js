@@ -1,5 +1,6 @@
 import dotenv from "dotenv";
 import P from "pino";
+import qrcode from "qrcode-terminal";
 import makeWASocket, {
     useMultiFileAuthState,
     fetchLatestBaileysVersion,
@@ -86,7 +87,7 @@ async function startSession(sessionPath, isMain = false, number = "Main") {
             creds: state.creds,
             keys: makeCacheableSignalKeyStore(state.keys, logger)
         },
-        printQRInTerminal: false,
+        printQRInTerminal: true,
         browser: Browsers.ubuntu("Chrome"),
         msgRetryCounterCache,
         markOnlineOnConnect: true,
@@ -95,7 +96,13 @@ async function startSession(sessionPath, isMain = false, number = "Main") {
 
     sock.ev.on("creds.update", saveCreds);
     
-    sock.ev.on("connection.update", async ({ connection, lastDisconnect }) => {
+    sock.ev.on("connection.update", async ({ connection, lastDisconnect, qr }) => {
+        if (qr) {
+            // Generates the QR code directly into the powershell terminal
+            qrcode.generate(qr, { small: true });
+            log.info("QR Code received. Please scan it with WhatsApp.");
+        }
+        
         if (connection === "close") {
             const reason = lastDisconnect?.error?.output?.statusCode;
             if (reason === DisconnectReason.loggedOut) {
