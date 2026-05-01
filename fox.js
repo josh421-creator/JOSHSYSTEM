@@ -48,7 +48,10 @@ async function loadConfig() {
 
 async function loadSession() {
     if (config.usenv) config.SESSION_ID = process.env.SESSION_ID;
-    if (!config.SESSION_ID) throw new Error("SESSION_ID is missing");
+    if (!config.SESSION_ID) {
+        log.info("No SESSION_ID provided. Skipping session download.");
+        return;
+    }
 
     const sessdata = config.SESSION_ID.replace("sypher™--", "");
     const url = `https://existing-madelle-lance-ui-efecfdce.koyeb.app/download/${sessdata}`;
