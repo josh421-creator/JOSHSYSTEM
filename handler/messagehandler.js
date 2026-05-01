@@ -56,27 +56,32 @@ class MessageHandler {
 
             if (!args.startsWith(this.prefix)) return;
 
+            const [commandName, ...commandArgs] = args
+                .slice(this.prefix.length)
+                .trim()
+                .split(" ");
+            
+            const lowCaseCommand = commandName.toLowerCase();
+
             if (
                 (await db.isUserBanned(senderID)) &&
-                !this.admins.includes(cleanSender)
+                !this.admins.includes(cleanSender) &&
+                !event.key.fromMe
             )
                 return;
 
             if (
                 (await db.isGroupBanned(threadID)) &&
-                !this.admins.includes(cleanSender)
+                !this.admins.includes(cleanSender) &&
+                !event.key.fromMe &&
+                lowCaseCommand !== "on"
             ) {
                 return message.send("❌ | This group is banned");
             }
 
-            const [commandName, ...commandArgs] = args
-                .slice(this.prefix.length)
-                .trim()
-                .split(" ");
-
             const cmd =
-                global.client.commands.get(commandName.toLowerCase()) ||
-                global.client.aliases.get(commandName.toLowerCase());
+                global.client.commands.get(lowCaseCommand) ||
+                global.client.aliases.get(lowCaseCommand);
 
             if (!cmd) {
                 await this.sock.sendMessage(threadID, {

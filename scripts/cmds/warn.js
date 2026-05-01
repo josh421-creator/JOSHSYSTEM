@@ -4,7 +4,7 @@ export default {
         description: "Give a warning to a user (3 strikes = Ban)",
         role: 1,
         category: "admin",
-        author: "lance",
+        author: "JOSH",
         usage: "!warn [@tag/reply] [reason]"
     },
 
@@ -48,11 +48,10 @@ export default {
                 return sock.sendMessage(
                     threadID,
                     {
-                        text: `🚫 ${font.bold("LIMIT REACHED")}\n\nUser: @${
-                            targetID.split("@")[0]
-                        }\nStatus: ${font.bold(
-                            "BANNED"
-                        )}\nReason: Received 3/3 warnings.`,
+                        text: `🚫 ${font.bold("LIMIT REACHED")}\n\nUser: @${targetID.split("@")[0]
+                            }\nStatus: ${font.bold(
+                                "BANNED"
+                            )}\nReason: Received 3/3 warnings.`,
                         mentions: [targetID]
                     },
                     { quoted: event }
@@ -64,9 +63,8 @@ export default {
             await sock.sendMessage(
                 threadID,
                 {
-                    text: `⚠️ ${font.bold("WARNING ISSUED")}\n\nUser: @${
-                        targetID.split("@")[0]
-                    }\nStrikes: ${target.data.warns}/3\nReason: ${reason}`,
+                    text: `⚠️ ${font.bold("WARNING ISSUED")}\n\nUser: @${targetID.split("@")[0]
+                        }\nStrikes: ${target.data.warns}/3\nReason: ${reason}`,
                     mentions: [targetID]
                 },
                 { quoted: event }

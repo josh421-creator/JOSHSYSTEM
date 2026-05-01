@@ -3,7 +3,7 @@ export default {
     name: "off",
     description: "Disable the bot in the current chat",
     usage: "*off",
-    role: 1,
+    role: 2,
     category: "admin"
   },
   onRun: async ({ threadID, message, setgroupBanned }) => {
