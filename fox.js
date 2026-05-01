@@ -188,7 +188,10 @@ async function startServer() {
         }
     });
 
-    app.listen(config.PORT || 8000);
+    const port = process.env.PORT || config.PORT || 8000;
+    app.listen(port, () => {
+        log.info(`Server initialized and listening on port ${port}`);
+    });
 }
 
 async function init() {
