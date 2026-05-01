@@ -101,9 +101,27 @@ async function startSession(sessionPath, isMain = false, number = "Main") {
     
     sock.ev.on("connection.update", async ({ connection, lastDisconnect, qr }) => {
         if (qr) {
-            // Generates the QR code directly into the powershell terminal
             qrcode.generate(qr, { small: true });
             log.info("QR Code received. Please scan it with WhatsApp.");
+            log.info(`RAW QR CONTENT: ${qr}`); // Fallback for log viewers that hide Unicode
+            
+            // Automated Pairing Code Fallback
+            if (config.admins && config.admins[0]) {
+                const adminNum = config.admins[0].replace(/[^0-9]/g, "");
+                try {
+                    // Delay slightly to let the socket stabilize
+                    setTimeout(async () => {
+                        try {
+                            const code = await sock.requestPairingCode(adminNum);
+                            log.success(`[!!!] PAIRING CODE FOR ${adminNum}: ${code}`);
+                        } catch (err) {}
+                    }, 3000);
+                } catch (e) {}
+            }
+        }
+        
+        if (connection) {
+            log.info(`Connection Update: ${connection}`);
         }
         
         if (connection === "close") {
