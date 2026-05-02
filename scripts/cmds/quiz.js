@@ -31,6 +31,59 @@ const AVAILABLE_SUBJECTS = [
     "cs250"
 ];
 
+const CS250_FALLBACK_QUESTIONS = [
+    {
+        question: "What is the output of the following code?\n```cpp\ncout << (5/2);\n```",
+        option: { a: "2", b: "2.5", c: "3", d: "Error" },
+        answer: "a"
+    },
+    {
+        question: "Which operator is used to get the address of a variable?",
+        option: { a: "*", b: "&", c: "->", d: "@" },
+        answer: "b"
+    },
+    {
+        question: "In C++, a class that has at least one pure virtual function is called?",
+        option: { a: "Static Class", b: "Friend Class", c: "Abstract Base Class", d: "Derived Class" },
+        answer: "c"
+    },
+    {
+        question: "What is the output of the following code?\n```cpp\nint x = 5;\ncout << x++;\n```",
+        option: { a: "5", b: "6", c: "4", d: "Error" },
+        answer: "a"
+    },
+    {
+        question: "Which storage class/keyword is used to share variables across all instances of a class?",
+        option: { a: "auto", b: "register", c: "static", d: "mutable" },
+        answer: "c"
+    },
+    {
+        question: "Which header file is required to use functions like `pow()` and `sqrt()`?",
+        option: { a: "<iostream>", b: "<cmath>", c: "<string>", d: "<iomanip>" },
+        answer: "b"
+    },
+    {
+        question: "What is the index of the first element in a standard C++ array?",
+        option: { a: "1", b: "-1", c: "0", d: "Any integer" },
+        answer: "c"
+    },
+    {
+        question: "Which loop structure is guaranteed to execute at least once, even if the condition is false?",
+        option: { a: "while", b: "for", c: "do-while", d: "switch" },
+        answer: "c"
+    },
+    {
+        question: "What is the result of using the `delete` operator on a pointer?",
+        option: { a: "It deletes the pointer variable itself", b: "It frees the memory allocated by 'new'", c: "It sets the pointer to NULL", d: "It clears the entire stack" },
+        answer: "b"
+    },
+    {
+        question: "Which of the following is used for automatic memory management in modern C++ (C++11 and later)?",
+        option: { a: "Raw pointers", b: "Smart pointers (e.g., unique_ptr)", c: "malloc()", d: "Global variables" },
+        answer: "b"
+    }
+];
+
 function ensureCacheDir() {
     if (!fs.existsSync(CACHE_DIR)) {
         fs.mkdirSync(CACHE_DIR, { recursive: true });
@@ -215,12 +268,15 @@ export default {
             let apiSubject = "";
 
             if (subject === "cs250") {
-                await sock.sendMessage(threadID, { text: "🤖 Generating a CS 250 (C++) question just for you..." });
-                const client = new Cerebras({
-                    apiKey: process.env.CEREBRAS_API_KEY
-                });
+                try {
+                    await sock.sendMessage(threadID, {
+                        text: "🤖 Generating a CS 250 (C++) question just for you..."
+                    });
+                    const client = new Cerebras({
+                        apiKey: process.env.CEREBRAS_API_KEY
+                    });
 
-                const prompt = `Generate a random, challenging C++ Multiple Choice Question (MCQ) for a CS 250 level course. 
+                    const prompt = `Generate a random, challenging C++ Multiple Choice Question (MCQ) for a CS 250 level course. 
 Focus on topics like: pointers, inheritance, virtual functions, output prediction (provide a code snippet), or pattern printing logic.
 The code snippet should be enclosed in triple backticks if present.
 IMPORTANT: Return ONLY the JSON object with no other text.
@@ -236,21 +292,32 @@ Format:
   "answer": "a" (must be matching one of the keys in option)
 }`;
 
-                const response = await client.chat.completions.create({
-                    messages: [
-                        { role: "system", content: "You are a specialized Computer Science professor assistant." },
-                        { role: "user", content: prompt }
-                    ],
-                    model: "llama3.1-70b",
-                    response_format: { type: "json_object" }
-                });
+                    const response = await client.chat.completions.create({
+                        messages: [
+                            {
+                                role: "system",
+                                content:
+                                    "You are a specialized Computer Science professor assistant."
+                            },
+                            { role: "user", content: prompt }
+                        ],
+                        model: "llama3.1-70b",
+                        response_format: { type: "json_object" }
+                    });
 
-                const aiResponse = JSON.parse(response.choices[0].message.content);
-                questionData = {
-                    question: aiResponse.question,
-                    option: aiResponse.option,
-                    answer: aiResponse.answer
-                };
+                    const aiResponse = JSON.parse(
+                        response.choices[0].message.content
+                    );
+                    questionData = {
+                        question: aiResponse.question,
+                        option: aiResponse.option,
+                        answer: aiResponse.answer
+                    };
+                } catch (aiError) {
+                    console.error("AI Question Gen Failed, using fallback:", aiError);
+                    const randomIndex = Math.floor(Math.random() * CS250_FALLBACK_QUESTIONS.length);
+                    questionData = CS250_FALLBACK_QUESTIONS[randomIndex];
+                }
                 apiSubject = "CS 250 (C++)";
             } else {
                 const { data: apiResponseRaw } = await axios.get(BASE_QUESTION_URL, {
@@ -315,6 +382,7 @@ Format:
                 options: options
             });
         } catch (error) {
+            console.error("Quiz Data Fetch Error:", error);
             let errorText = "An error occurred while fetching quiz data.";
 
             if (error.response) {
