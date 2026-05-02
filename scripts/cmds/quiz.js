@@ -431,7 +431,5 @@ Format:
         }
 
         saveLeaderboard(leaderboard);
-
-        global.client.replies.delete(id);
     }
 };

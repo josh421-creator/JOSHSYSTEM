@@ -23,6 +23,7 @@ export default async ({
 
         if (stanzaId && replies.has(stanzaId)) {
             const data = replies.get(stanzaId) || {};
+            replies.delete(stanzaId); // Delete immediately to prevent race conditions
             const myNumber = sock.user.id.split(':')[0].split('@')[0];
 
             if (data.owner && data.owner !== myNumber) return;
