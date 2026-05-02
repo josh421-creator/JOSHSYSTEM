@@ -1,6 +1,7 @@
 import axios from "axios";
 import fs from "fs";
 import path from "path";
+import Cerebras from "@cerebras/cerebras_cloud_sdk";
 
 const ACCESS_TOKEN = "QB-8618884f56ecd6442f7b";
 
@@ -26,7 +27,8 @@ const AVAILABLE_SUBJECTS = [
     "civiledu",
     "insurance",
     "currentaffairs",
-    "history"
+    "history",
+    "cs250"
 ];
 
 function ensureCacheDir() {
@@ -209,16 +211,59 @@ export default {
             if (type) params.type = type;
             if (year) params.year = year;
 
-            const { data: apiResponse } = await axios.get(BASE_QUESTION_URL, {
-                params: params,
-                headers: {
-                    AccessToken: ACCESS_TOKEN,
-                    Accept: "application/json",
-                    "Content-Type": "application/json"
-                }
-            });
+            let questionData = null;
+            let apiSubject = "";
 
-            const questionData = apiResponse.data || null;
+            if (subject === "cs250") {
+                await sock.sendMessage(threadID, { text: "🤖 Generating a CS 250 (C++) question just for you..." });
+                const client = new Cerebras({
+                    apiKey: process.env.CEREBRAS_API_KEY
+                });
+
+                const prompt = `Generate a random, challenging C++ Multiple Choice Question (MCQ) for a CS 250 level course. 
+Focus on topics like: pointers, inheritance, virtual functions, output prediction (provide a code snippet), or pattern printing logic.
+The code snippet should be enclosed in triple backticks if present.
+IMPORTANT: Return ONLY the JSON object with no other text.
+Format:
+{
+  "question": "The question text",
+  "option": {
+    "a": "Option A",
+    "b": "Option B",
+    "c": "Option C",
+    "d": "Option D"
+  },
+  "answer": "a" (must be matching one of the keys in option)
+}`;
+
+                const response = await client.chat.completions.create({
+                    messages: [
+                        { role: "system", content: "You are a specialized Computer Science professor assistant." },
+                        { role: "user", content: prompt }
+                    ],
+                    model: "llama3.1-70b",
+                    response_format: { type: "json_object" }
+                });
+
+                const aiResponse = JSON.parse(response.choices[0].message.content);
+                questionData = {
+                    question: aiResponse.question,
+                    option: aiResponse.option,
+                    answer: aiResponse.answer
+                };
+                apiSubject = "CS 250 (C++)";
+            } else {
+                const { data: apiResponseRaw } = await axios.get(BASE_QUESTION_URL, {
+                    params: params,
+                    headers: {
+                        AccessToken: ACCESS_TOKEN,
+                        Accept: "application/json",
+                        "Content-Type": "application/json"
+                    }
+                });
+                questionData = apiResponseRaw.data || null;
+                apiSubject = apiResponseRaw.subject?.toUpperCase() || subject.toUpperCase();
+            }
 
             if (!questionData || !questionData.question) {
                 return await sock.sendMessage(threadID, {
@@ -248,7 +293,7 @@ export default {
                 throw new Error("Invalid answer mapping from API response.");
             }
 
-            const info = `Subject: ${apiResponse.subject.toUpperCase()}${
+            const info = `Subject: ${apiSubject}${
                 type ? ` | Type: ${type.toUpperCase()}` : ""
             }${year ? ` | Year: ${year}` : ""}`;
 
