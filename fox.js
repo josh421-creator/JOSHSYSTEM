@@ -43,7 +43,13 @@ async function loadConfig() {
         new URL("./config.json", import.meta.url),
         "utf-8"
     );
+
     config = JSON.parse(data);
+    config.keys ??= {};
+
+    if (process.env.SESSION_ID) config.SESSION_ID = process.env.SESSION_ID;
+    if (process.env.PASTEBIN_API_KEY) config.keys.pastebin = process.env.PASTEBIN_API_KEY;
+    if (process.env.IMGBB_API_KEY) config.keys.IMGBB = process.env.IMGBB_API_KEY;
 }
 
 async function loadSession() {
@@ -98,32 +104,33 @@ async function startSession(sessionPath, isMain = false, number = "Main") {
     });
 
     sock.ev.on("creds.update", saveCreds);
-    
+
     sock.ev.on("connection.update", async ({ connection, lastDisconnect, qr }) => {
         if (qr) {
             qrcode.generate(qr, { small: true });
             log.info("QR Code received. Please scan it with WhatsApp.");
-            log.info(`RAW QR CONTENT: ${qr}`); // Fallback for log viewers that hide Unicode
-            
-            // Automated Pairing Code Fallback
+
             if (config.admins && config.admins[0]) {
                 const adminNum = config.admins[0].replace(/[^0-9]/g, "");
                 try {
-                    // Delay slightly to let the socket stabilize
                     setTimeout(async () => {
                         try {
-                            const code = await sock.requestPairingCode(adminNum);
-                            log.success(`[!!!] PAIRING CODE FOR ${adminNum}: ${code}`);
-                        } catch (err) {}
+                            await sock.requestPairingCode(adminNum);
+                            log.info("A pairing code was generated for the configured admin number.");
+                        } catch (err) {
+                            log.error("Unable to generate the admin pairing code.");
+                        }
                     }, 3000);
-                } catch (e) {}
+                } catch (e) {
+                    log.error("Unable to initialize admin pairing-code generation.");
+                }
             }
         }
-        
+
         if (connection) {
             log.info(`Connection Update: ${connection}`);
         }
-        
+
         if (connection === "close") {
             const reason = lastDisconnect?.error?.output?.statusCode;
             if (reason === DisconnectReason.loggedOut) {
@@ -137,11 +144,9 @@ async function startSession(sessionPath, isMain = false, number = "Main") {
             }
         } else if (connection === "open") {
             const myNum = sock.user.id.split(":")[0].split("@")[0];
-            console.log
             activeSockets.set(myNum, sock);
-            
             global.client.activeSockets.set(myNum, sock);
-            
+
             if (isMain) global.client.mainNumber = myNum;
             log.success(`Bot connected successfully! (${myNum})`);
         }
@@ -185,7 +190,8 @@ async function startSession(sessionPath, isMain = false, number = "Main") {
 
 async function startServer() {
     const app = express();
-    app.use(express.json());
+    app.disable("x-powered-by");
+    app.use(express.json({ limit: "1mb" }));
 
     app.get("/", (req, res) =>
         res.json({ status: "running", active: activeSockets.size })
@@ -263,11 +269,12 @@ async function init() {
 
 process.on("unhandledRejection", err => {
     log.error("Unhandled Rejection");
-    console.log(err);
+    console.error(err);
 });
+
 process.on("uncaughtException", err => {
     log.error("Uncaught Exception");
-    console.log(err);
+    console.error(err);
 });
 
 init();
