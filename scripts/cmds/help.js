@@ -20,10 +20,10 @@ export default {
     "COOLDOWN "+(cfg.cooldown??cfg.countDown??cfg.countdown??0)+" seconds"
    ],"Back: !help"));
   }
-  const categories=[...new Set(visible.map(c=>c.config.category||"general"))].sort();
+  const categories=[...new Set(visible.map(c=>(c.config.category||"general").toLowerCase()))].sort();
   if(selection&&!categories.includes(selection))return;
   if(selection){
-   const rows=visible.filter(c=>(c.config.category||"general")===selection).sort((a,b)=>a.config.name.localeCompare(b.config.name)).map(c=>"!"+c.config.name+" — "+clean(c.config.description||"Open module"));
+   const rows=visible.filter(c=>(c.config.category||"general").toLowerCase()===selection).sort((a,b)=>a.config.name.localeCompare(b.config.name)).map(c=>"!"+c.config.name+" — "+clean(c.config.description||"Open module"));
    return context.message.reply(panel("Directory / "+selection,rows,"Inspect: !help <command> · Back: !help"));
   }
   const uptime=Math.floor((Date.now()-global.client.startTime)/60000);
@@ -33,7 +33,7 @@ export default {
    "SESSION  ONLINE · "+(Number.isFinite(uptime)?uptime:0)+"m uptime",
    "SCOPE    This enabled chat","",
    "*Module directories*",
-   ...categories.map(c=>"!help "+c+" · "+visible.filter(v=>(v.config.category||"general")===c).length+" modules"),
+   ...categories.map(c=>{const count=visible.filter(v=>(v.config.category||"general").toLowerCase()===c).length;return "!help "+c+" · "+count+(count===1?" module":" modules");}),
    "","*Quick commands*","!help <command> · Syntax and requirements",
    "!whoami · Your access level","",
    "Only permitted modules are displayed."

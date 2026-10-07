@@ -127,3 +127,11 @@ test("the menu omits owner-only modules for ordinary users",async()=>{
  await c.invoke("!help owner");assert.equal(c.sent.length,0);
  await c.invoke("!help");assert.equal(c.sent.length,1);assert.ok(!c.sent[0].text.includes("!help owner"));
 });
+
+test("menu categories are normalized and mixed-case modules stay reachable",async()=>{
+ const c=setup();global.client.startTime=Date.now();
+ global.client.commands.set("help",(await import("../scripts/cmds/help.js")).default);
+ global.client.commands.set("lesson",{config:{name:"lesson",category:"Study",role:0,description:"Lesson"},onRun:()=>{}});
+ await c.invoke("!help study");
+ assert.equal(c.sent.length,1);assert.ok(c.sent[0].text.includes("!lesson"));
+});
