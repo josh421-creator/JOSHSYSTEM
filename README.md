@@ -1,53 +1,30 @@
-# Josh System
+# JOSH SYSTEM
 
-Josh's modular WhatsApp bot: games, quizzes, media tools, economy commands and group management. Maintained by **Josh / josh421-creator**.
+**Josh System** is a modular WhatsApp assistant maintained by **Josh / josh421-creator**. It brings group management, games, study tools, media features and a virtual points economy into private conversations and group chats.
 
-Chats start disabled. Enable each wanted chat as an authorized operator with **!on**. Unknown commands and unauthorized inputs stay silent.
+## What it does
 
-Every command and interactive answer starts with **!**. Examples: `!start`, `!help`, `!stats`, `!balance`, `!quiz`, `!chess`. Ordinary messages, mentions and emoji reactions do not activate commands. Reply to game/menu messages with `!1`, `!A`, `!e2 e4` or `!flag a1` as appropriate.
+- **Group management:** moderation, warnings, member controls, polls and group information.
+- **Games and learning:** chess, checkers, Minesweeper, spelling challenges, subject quizzes and C++ practice.
+- **Media and creativity:** stickers, profile images, lyrics, logo effects and supported media downloads.
+- **Virtual economy:** balances, daily rewards, jobs, transfers, inventories, a shop, auctions and rankings.
+- **Utilities:** translation, website monitoring, runtime statistics and code execution tools.
+- **Account management:** linked-account controls, access roles and owner-only configuration.
 
-## Connect locally
+Some features use external services and may require personal API keys or depend on service availability.
 
-Use Node.js 22 or later. Docker is the easiest route on Windows if native SQLite/Sharp dependencies cannot install.
+## Quiet command handling
 
-1. Clone this private repo while signed into your GitHub account:
-   `git clone https://github.com/josh421-creator/JOSHSYSTEM.git`
-2. Open its folder: `cd JOSHSYSTEM`
-3. Copy `.env.example` to `.env` (PowerShell: `Copy-Item .env.example .env`).
-4. Set `PAIRING_NUMBER` to the WhatsApp account you want to link: country code + digits, without +. Leave it blank to use a QR.
-5. If you link a separate bot number, set `OWNER_NUMBER` to your personal number. Otherwise leave it blank: the main linked account owns the bot.
-6. Run `npm ci`, then `npm start`.
-7. Open WhatsApp → Linked devices → Link a device → Link with phone number instead. Enter the code printed in your private terminal. For QR mode, scan the terminal QR.
-8. As the owner, send `!on` in the intended chat, then `!help`.
+Commands use the **!** prefix. Ordinary messages, unknown commands and unauthorized requests receive no bot reply. Chats stay disabled until an authorized operator enables them. The bot displays only the commands the current user is allowed to access.
 
-No SESSION_ID, external session generator or original developer login server is needed. Cached credentials reconnect on restart. Keep terminal login codes and session files private.
+## Access hierarchy
 
-## Access control
+**Owner → Admin → Moderator → Trusted → User**
 
-**Owner → Admin → Moderator → Trusted → User.** Only the owner assigns roles and adjusts command requirements. Chats remain silent until !on. Bans apply across chats and accounts, and delegated operators cannot manage peers or higher ranks. Menus show only permitted commands.
+The owner assigns access levels and command requirements. Authorized moderators can suspend or restore lower-ranking users by phone number. Group actions require the appropriate WhatsApp group permissions.
 
-- !role 260XXXXXXXXX trusted / moderator / admin / user
-- !access command quiz trusted
-- !ban 260XXXXXXXXX / !unban 260XXXXXXXXX
-- !profile @260XXXXXXXXX works from private chats.
-- !on / !off controls the current chat.
+## Identity and interface
 
-See [ACCESS.md](ACCESS.md) for the complete hierarchy, number-target syntax, and upgrade behavior. Group-only actions require a group and appropriate WhatsApp permissions. Owner-only execution/installation and policy commands remain protected.
+Josh System uses a consistent operator-console design across its main menu, startup output, runtime statistics, account controls and feature menus. Bot branding and sticker metadata use **Josh System / Josh**.
 
-## Hosting and updates
-
-Start with [FREE_HOSTING.md](FREE_HOSTING.md) for a zero-budget deployment. See [HOSTING.md](HOSTING.md) for Docker deployment and [HOSTING_OPTIONS.md](HOSTING_OPTIONS.md) for paid provider setup. A continuously running Node.js host with persistent storage is required. Run one instance per session/data volume. The included file-based authentication is intended for a personal bot; a larger managed service would need a transactional authentication store.
-
-The entry point is `index.js`; the runtime is `josh.js`. Settings, sessions, balances and game data persist on the volumes specified in `compose.yaml`.
-
-Optional API commands need your own environment keys. Some third-party downloader and entertainment endpoints may change independently of this bot. Missing external keys do not prevent the core bot from starting.
-
-## Validation
-
-`npm test` checks command access, fixed-prefix handling and interactive replies. A real WhatsApp login and live external services must be tested after deployment.
-
-## Branding
-
-Bot menus, startup output and sticker metadata use Josh System / Josh. Dependency licenses remain with their respective packages.
-
-The operator console is available through `!start`, `!menu` or `!help`. Runtime telemetry uses `!stats`, `!status` or `!ping`. See [MENUS.md](MENUS.md) for the updated menu entry points. For a zero-budget deployment, start with [FREE_HOSTING.md](FREE_HOSTING.md).
+Built with **Node.js** and **Baileys** for WhatsApp Web connectivity. Josh's original contributions are covered by the [ISC license](LICENSE); dependencies retain their own licenses.
