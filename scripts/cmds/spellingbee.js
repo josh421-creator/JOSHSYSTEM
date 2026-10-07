@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 import axios from "axios";
 
 const words = [
@@ -56,7 +57,7 @@ export default {
         const promptMsg = await sock.sendMessage(
             threadID,
             {
-                text: "⬆️ *Spelling Bee Alert!*\n\nListen to the audio above. It will disappear in 15 seconds. Reply to *this message* with the correct spelling to win *500 credits*!"
+                text: panel("Spelling / Challenge", ["Listen to the audio above before it disappears in 15 seconds.", "Reply to this message with ! followed by your spelling.", "REWARD   500 credits"])
             },
             { quoted: event }
         );
@@ -102,7 +103,7 @@ export default {
                 await sock.sendMessage(
                     threadID,
                     {
-                        text: `🎉 *Correct!* The word was *${correctAnswer}*.\n💰 +${reward} credits added to your balance!`
+                        text: panel("Spelling / Result", ["RESULT   CORRECT", `WORD     ${correctAnswer}`, `CREDIT   ${reward} points`])
                     },
                     { quoted: event }
                 );

@@ -1,3 +1,4 @@
+import { panel, clean } from "../../utils/menu.js";
 export default {
   config: {
     name: 'rob',
@@ -38,7 +39,7 @@ export default {
 
         await message.react("🥷", event);
         await sock.sendMessage(threadID, {
-          text: `🥷 *Heist Successful!*\n\nYou stole **${stolen.toLocaleString()}** points from ${target.name || 'your target'}!`
+          text: panel("Heist / Result", ["STATE    SUCCESS", `TARGET   ${clean(target.name || "Your target")}`, `CREDIT   ${stolen.toLocaleString()} points`])
         }, { quoted: event });
       } else {
         const fine = 500;
@@ -47,7 +48,7 @@ export default {
 
         await message.react("👮", event);
         await sock.sendMessage(threadID, {
-          text: `👮 *Caught!*\n\nYou were caught and fined *${fine}* points. The fine was paid to ${target.name || 'the victim'}.`
+          text: panel("Heist / Result", ["STATE    CAUGHT", `FINE     ${fine} points`, `PAID TO  ${clean(target.name || "The victim")}`])
         }, { quoted: event });
       }
 

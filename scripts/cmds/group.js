@@ -1,9 +1,11 @@
+import { panel } from "../../utils/menu.js";
 export default {
   config: {
     name: "group",
     author: "JARiF",
     version: "1.0",
-    aliase: ["thread"],
+    aliases: ["groupchat"],
+    usage: "!group open|close",
     role: 2,
     description: "Opens the group so everyone can send messages",
     category: "group",
@@ -13,7 +15,7 @@ export default {
     const groupId = event.key.remoteJid;
 
     try {
-      switch (args[0].toLowerCase()) {
+      switch (args[0]?.toLowerCase()) {
         case "open":
         case "-o":
           await sock.groupSettingUpdate(groupId, "not_announcement");
@@ -30,7 +32,7 @@ export default {
           break;
         default:
           message.reply(
-            "unknown action used if you want the one you used to be included please contact the bot dev"
+            panel("Group / Messaging policy", ["!group open · Allow member messages", "!group close · Admin messages only", "The bot needs WhatsApp group administrator rights."])
           );
           break;
       }

@@ -135,3 +135,23 @@ test("menu categories are normalized and mixed-case modules stay reachable",asyn
  await c.invoke("!help study");
  assert.equal(c.sent.length,1);assert.ok(c.sent[0].text.includes("!lesson"));
 });
+
+test("the start menu alias stays silent until its chat is enabled", async () => {
+ const c = setup(false), help = (await import("../scripts/cmds/help.js")).default;
+ global.client.startTime = Date.now();
+ global.client.commands.set("help", help); global.client.aliases.set("start", help);
+ global.client.commands.set("on", (await import("../scripts/cmds/on.js")).default);
+ await c.invoke("!start"); assert.equal(c.sent.length, 0);
+ await c.invoke("!on", { key: { fromMe: true } });
+ await c.invoke("!start");
+ assert.equal(c.sent.length, 2); assert.ok(c.sent[1].text.includes("COMMAND CONSOLE"));
+});
+
+test("account-manager continuations accept a verified alternate sender identity", async () => {
+ const c = setup();
+ global.client.commands.set("manager", (await import("../scripts/cmds/manager.js")).default);
+ global.client.replies.set("question", { commandName: "manager", author: "260970000001@s.whatsapp.net", step: "main_menu", targetNum: "260970000001" });
+ await c.invoke("", { key: { fromMe: true }, message: { extendedTextMessage: { text: "!4", contextInfo: { stanzaId: "question" } } } });
+ assert.equal(c.sent.length, 1); assert.ok(c.sent[0].text.includes("SESSION STATUS"));
+ assert.ok(c.sent[0].text.includes("CONNECTED"));
+});

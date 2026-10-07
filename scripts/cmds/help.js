@@ -1,8 +1,8 @@
 import { authorize, roleName, minimumLevel } from "../../utils/access.js";
-import { panel, clean } from "../../utils/menu.js";
+import { panel, clean, usageText } from "../../utils/menu.js";
 import { levels } from "../../utils/policy.js";
 export default {
- config:{name:"help",aliases:["h","commands","menu"],category:"general",description:"Open the command console or inspect a module",usage:"help [category|command]",cooldown:2,maintainer:"Josh"},
+ config:{name:"help",aliases:["h","commands","menu","start"],category:"general",description:"Open the command console or inspect a module",usage:"help [category|command]",cooldown:2,maintainer:"Josh"},
  async onRun(context){
   const visible=[];
   for(const command of global.client.commands.values())if(await authorize(command,context))visible.push(command);
@@ -11,12 +11,12 @@ export default {
   if(command){
    if(!await authorize(command,context))return;
    const cfg=command.config,level=Object.keys(levels).find(x=>levels[x]===minimumLevel(command));
-   const usage=(cfg.usage||cfg.name).replace(/^[!*.]/,"");
+   const usage=usageText(command);
    return context.message.reply(panel("Module / "+cfg.name,[
     "ACCESS   "+level.toUpperCase()+(cfg.role===2?" · GROUP CONTEXT":""),
     "CATEGORY "+(cfg.category||"general").toUpperCase(),"",
     cfg.description||"Josh System module.","",
-    "*Usage*","!"+usage,"",
+    "*Usage*",usage,"",
     "COOLDOWN "+(cfg.cooldown??cfg.countDown??cfg.countdown??0)+" seconds"
    ],"Back: !help"));
   }

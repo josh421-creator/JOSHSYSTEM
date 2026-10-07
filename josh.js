@@ -15,6 +15,7 @@ import NodeCache from "node-cache";
 import { loadRuntimeConfig, saveRuntimeConfig } from "./utils/config-store.js";
 import { normalizeId } from "./utils/access.js";
 import { loadPolicy } from "./utils/policy.js";
+import { startupPanel } from "./utils/menu.js";
 dotenv.config();
 const logger = P({ level: "silent" });
 const MAIN_SESSION_DIR = path.join(process.cwd(), "cache", "auth_info_baileys");
@@ -151,6 +152,8 @@ async function init() {
  if (await fs.pathExists(SETTINGS_PATH)) global.client.accountSettings = await fs.readJson(SETTINGS_PATH);
  await db.initSQLite();
  await utils.loadAll();
+ const metadata = await fs.readJson(new URL("./package.json", import.meta.url));
+ console.log(startupPanel({ version: metadata.version, modules: global.client.commands.size }));
  await startServer();
  await startSession(MAIN_SESSION_DIR, true);
  for (const folder of await fs.readdir(EXTRA_SESSIONS_DIR)) {

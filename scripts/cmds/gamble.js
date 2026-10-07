@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 export default {
   config: {
     name: 'gamble',
@@ -27,11 +28,11 @@ export default {
       if (win) {
         user.money += bet;
         await message.react("📈", event);
-        await sock.sendMessage(threadID, { text: `🪙 *Result:* HEADS\n🎉 You won *${bet.toLocaleString()}* points!\nBalance: ${user.money.toLocaleString()}` }, { quoted: event });
+        await sock.sendMessage(threadID, { text: panel("Coin flip / Result", ["SIDE     HEADS", `CREDIT   ${bet.toLocaleString()} points`, `BALANCE  ${user.money.toLocaleString()} points`]) }, { quoted: event });
       } else {
         user.money -= bet;
         await message.react("📉", event);
-        await sock.sendMessage(threadID, { text: `🪙 *Result:* TAILS\n💀 You lost *${bet.toLocaleString()}* points.\nBalance: ${user.money.toLocaleString()}` }, { quoted: event });
+        await sock.sendMessage(threadID, { text: panel("Coin flip / Result", ["SIDE     TAILS", `DEBIT    ${bet.toLocaleString()} points`, `BALANCE  ${user.money.toLocaleString()} points`]) }, { quoted: event });
       }
 
       await saveTable("userData", [user]);

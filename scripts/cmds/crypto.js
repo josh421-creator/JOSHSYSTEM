@@ -1,3 +1,4 @@
+import { panel, clean } from "../../utils/menu.js";
 import axios from 'axios';
 
 export default {
@@ -20,12 +21,12 @@ export default {
 
             const price = res.data[coin].usd;
             const change = res.data[coin].usd_24h_change.toFixed(2);
-            const emoji = change >= 0 ? '📈' : '📉';
 
-            const text = `${emoji} *${font.bold(coin.toUpperCase())}*\n\n` +
-                         `*Price:* $${price.toLocaleString()}\n` +
-                         `*24h Change:* ${change}%`;
-
+            const text = panel("Market snapshot", [
+                `ASSET    ${clean(coin.toUpperCase())}`,
+                `PRICE    $${price.toLocaleString()}`,
+                `24H      ${change}%`
+            ], "Source: CoinGecko · Josh System");
             await message.reply(text);
         } catch (error) {
             await message.reply('Error fetching crypto data.');

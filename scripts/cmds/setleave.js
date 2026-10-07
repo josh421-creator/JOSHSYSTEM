@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 export default {
     config: {
         name: 'setleave',
@@ -24,7 +25,7 @@ export default {
             await saveTable("groupData", [group]);
             await message.react("✅", event);
             await sock.sendMessage(threadID, {
-                text: `✅ ${font.bold("Leave Message Set")}\n\nPreview: ${leaveText.replace('{name}', '@user').replace('{group}', 'Group Name')}`
+                text: panel("Group / Leave template", ["STATE    SAVED", "", "*Preview*", leaveText.replace("{name}", "@user").replace("{group}", "Group Name")])
             });
 
         } catch (error) {

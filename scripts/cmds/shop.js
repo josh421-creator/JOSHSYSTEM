@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 export default {
   config: {
     name: 'shop',
@@ -16,11 +17,14 @@ export default {
     ];
 
     if (!args[0]) {
-      let shopMsg = "🏪 *POINTS SHOP* 🏪\n\n";
-      items.forEach((item, i) => {
-        shopMsg += `*${i + 1}. ${item.name}*\n💰 Price: ${item.price.toLocaleString()}\n📝 ${item.desc}\n\n`;
-      });
-      shopMsg += "_To buy, use: !shop <number>_";
+      const shopMsg = panel("Points exchange", [
+        "CURRENCY Points · Virtual items", "",
+        ...items.flatMap((item, i) => [
+          `${String(i + 1).padStart(2, "0")}  ${item.name.replace(/^[^A-Za-z]+/, "")}`,
+          `PRICE    ${item.price.toLocaleString()} points`, item.desc, ""
+        ]),
+        "Purchase: !shop <number>"
+      ], "Josh System · Economy");
       return sock.sendMessage(threadID, { text: shopMsg }, { quoted: event });
     }
 

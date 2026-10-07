@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 export default {
   config: {
     name: 'work',
@@ -31,7 +32,7 @@ export default {
 
       await message.react("💼", event);
       await sock.sendMessage(threadID, {
-        text: `👨‍💻 *Job:* ${job}\n💰 *Salary:* ${salary} points\n💳 *Balance:* ${user.money.toLocaleString()}`
+        text: panel("Work / Receipt", [`ASSIGNMENT ${job}`, `CREDIT     ${salary} points`, `BALANCE    ${user.money.toLocaleString()} points`])
       }, { quoted: event });
 
     } catch (error) {

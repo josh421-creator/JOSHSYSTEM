@@ -69,4 +69,4 @@ Set your own IMGBB_API_KEY, PASTEBIN_API_KEY, CEREBRAS_API_KEY and ALOC_ACCESS_T
 
 This bot uses Baileys, a third-party WhatsApp Web client, rather than an official WhatsApp bot API. For a personal session use the persistent storage above; service-scale deployment needs a different authentication store.
 
-See HOSTING_OPTIONS.md for provider recommendations and the single-volume Railway setup. See ACCESS.md for the default-disabled chat policy.
+See FREE_HOSTING.md for zero-budget options and HOSTING_OPTIONS.md for paid provider recommendations and the single-volume Railway setup. See ACCESS.md for the default-disabled chat policy.

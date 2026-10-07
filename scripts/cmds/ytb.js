@@ -1,3 +1,4 @@
+import { panel, clean } from "../../utils/menu.js";
 import axios from "axios";
 import fs from "fs";
 import path from "path";
@@ -33,7 +34,7 @@ export default {
       return await sock.sendMessage(
         chatId,
         {
-          text: "Please specify type and query.\nUsage:\nytb -a <song name/url> (Audio)\nytb -v <video name/url> (Video)",
+          text: panel("Media / YouTube", ["!ytb -a <song name or URL> · Audio", "!ytb -v <video name or URL> · Video", "Search results use numbered !replies."]),
         },
         { quoted: event },
       );
@@ -87,13 +88,14 @@ export default {
           );
         }
 
-        let listMsg = `🎵 *YouTube ${type === "audio" ? "Audio" : "Video"} Results*\n\n`;
-
-        videos.forEach((v, i) => {
-          listMsg += `*${i + 1}.* ${v.title}\n`;
-          listMsg += `   ⏱️ ${v.timestamp} | 📺 ${v.author.name}\n`;
-        });
-        listMsg += `\n_Reply with !1 to !5 to download._`;
+        const listMsg = panel("Media / Search results", [
+          `FORMAT   ${type.toUpperCase()}`, `QUERY    ${clean(query)}`, "",
+          ...videos.flatMap((v, i) => [
+            `${String(i + 1).padStart(2, "0")}  ${clean(v.title)}`,
+            `DURATION ${v.timestamp} · ${clean(v.author.name)}`, ""
+          ]),
+          `Reply to this menu with !1–!${videos.length} to download.`
+        ], "Josh System · Media console");
 
         const sentMsg = await sock.sendMessage(
           chatId,

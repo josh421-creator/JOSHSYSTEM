@@ -1,3 +1,4 @@
+import { panel, numbered } from "../../utils/menu.js";
 export default {
   config: {
     name: 'inventory',
@@ -14,7 +15,7 @@ export default {
       const inventory = user.data.inventory || [];
 
       if (inventory.length === 0) {
-        return sock.sendMessage(threadID, { text: "📦 Your inventory is empty." }, { quoted: event });
+        return sock.sendMessage(threadID, { text: panel("Asset inventory", ["ITEMS    0 owned", "Browse available items with !shop."]) }, { quoted: event });
       }
 
       const itemNames = {
@@ -23,11 +24,10 @@ export default {
         vip_card: '🎟️ VIP Card'
       };
 
-      let msg = "🎒 *YOUR INVENTORY* 🎒\n\n";
-      inventory.forEach((itemID, i) => {
-        msg += `${i + 1}. ${itemNames[itemID] || itemID}\n`;
-      });
-
+      const msg = panel("Asset inventory", [
+        `ITEMS    ${inventory.length} owned`, "",
+        ...numbered(inventory.map(id => (itemNames[id] || id).replace(/^[^A-Za-z]+/, "")))
+      ], "Next: !shop · Josh System");
       await sock.sendMessage(threadID, { text: msg }, { quoted: event });
     } catch (error) {
       await sock.sendMessage(threadID, { text: `Error: ${error.message}` });

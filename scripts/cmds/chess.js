@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 import { Chess } from 'chess.js';
 import fs from 'fs';
 import path from 'path';
@@ -113,7 +114,7 @@ export default {
 
         const sentMessage = await sock.sendMessage(chatId, {
             image: { url: imagePath },
-            caption: `♟️ Chess Game Started!\n\n⚪ Current Turn: White (@${senderId.split('@')[0]})\n\nReply with !e2 e4.\nWaiting for Player 2 (Black) to join by replying!`,
+            caption: panel("Chess / New session", [`WHITE    @${senderId.split("@")[0]}`, "BLACK    Awaiting player two", "TURN     WHITE", "", "Reply to the board with !e2 e4.", "Player two joins by replying to the next board.", "Resign: !resign"], "Josh System · Game console"),
             mentions: [senderId]
         }, { quoted: event });
 
@@ -187,7 +188,11 @@ export default {
         if (!imagePath) return await sock.sendMessage(chatId, { text: "Error generating board." }, { quoted: event });
 
         const nextPlayerId = players[nextTurn];
-        const caption = `♟️ Chess Game\n\n${gameOverMessage ? gameOverMessage : `Current Turn: ${nextTurn === 'w' ? '⚪ White' : '⚫ Black'}`}\nPlayer: @${nextPlayerId ? nextPlayerId.split('@')[0] : 'Waiting...'}\n\n${gameOverMessage ? '' : `Board is flipped for ${nextTurn === 'w' ? 'White' : 'Black'}.\nReply with ! before the move.`}`;
+        const caption = panel("Chess / Board", [
+            gameOverMessage || `TURN     ${nextTurn === "w" ? "WHITE" : "BLACK"}`,
+            `PLAYER   @${nextPlayerId ? nextPlayerId.split("@")[0] : "Waiting"}`,
+            ...(gameOverMessage ? [] : ["", "Reply: !e2 e4 · Resign: !resign"])
+        ], "Josh System · Game console");
 
         const sentMessage = await sock.sendMessage(chatId, {
             image: { url: imagePath },

@@ -1,124 +1,66 @@
-import fs from "fs-extra";
 import { setRole } from "./role.js";
 import { panel } from "../../utils/menu.js";
-import path from "path";
-
-const SETTINGS_PATH = path.join(process.cwd(), "cache", "accountSettings.json");
-const EXTRA_SESSIONS_DIR = path.join(process.cwd(), "cache", "sessions");
-
-async function saveSettings(data) {
-    await fs.writeJSON(SETTINGS_PATH, data, { spaces: 2 });
-}
+import { normalizeId } from "../../utils/access.js";
 
 export default {
-    config: {
-        name: "manager",
-        aliase: ["mng", "acc"],
-        version: "1.1.0",
-        maintainer: "Josh",
-        countDown: 5,
-        role: 3,
-        description:
-            "account management (Prefix, Admins, Pause, Logout)",
-        category: "admin",
-        guide: "{p}manager"
-    },
-
-    onRun: async function ({ sock, event, message, senderID }) {
-        const myNumber = sock.user.id.split(":")[0].split("@")[0];
-        const isMain = myNumber === global.client.mainNumber;
-
-        const menu = panel("Account control", [
-            `ACCOUNT ${myNumber} · ${isMain ? "PRIMARY" : "LINKED"}`,
-            "", "01  Link account", "02  Command prefix", "03  Delegate administrator",
-            "04  Session status", "05  Pause / resume", "06  Sign out", "",
-            "Reply to this menu with !1–!6."
-        ], "Owner access · Josh System");
-
-        const sent = await message.reply(menu);
-        global.client.replies.set(sent.key.id, {
-            commandName: "manager",
-            author: senderID,
-            step: "main_menu",
-            targetNum: myNumber
-        });
-    },
-
-    onReply: async function (context) {
-        const { sock, message, data, args, senderID } = context;
-        if (!data || senderID !== data.author) return;
-        const choice = args.trim();
-        const targetNum = data.targetNum;
-
-        if (data.step === "main_menu") {
-            if (choice === "1") {
-                const m = await message.reply(
-                    "📱 Enter phone number to link (with country code):"
-                );
-                global.client.replies.set(m.key.id, {
-                    ...data,
-                    step: "link_account"
-                });
-            } else if (choice === "2") {
-                await message.reply("Josh System uses ! for every account.");
-            } else if (choice === "3") {
-                const m = await message.reply(
-                    "👤 Enter the number to add as admin for administrator access:"
-                );
-                global.client.replies.set(m.key.id, {
-                    ...data,
-                    step: "add_admin"
-                });
-            } else if (choice === "4") {
-                const s = global.client.accountSettings[targetNum] || {};
-                const isPaused = global.client.pausedAccounts.has(targetNum);
-                const list =
-                    `⚙️ *Status for ${targetNum}*\n` +
-                    `Prefix: !\n` +
-                    `Status: ${isPaused ? "⏸️ Paused" : "✅ Active"}\n` +
-                    `Admins: ${s.admins?.join(", ") || "None"}`;
-                await message.reply(list);
-            } else if (choice === "5") {
-                const isPaused = global.client.pausedAccounts.has(targetNum);
-                if (isPaused) {
-                    global.client.pausedAccounts.delete(targetNum);
-                    await message.reply(
-                        `▶️ Account ${targetNum} has been Resumed.`
-                    );
-                } else {
-                    global.client.pausedAccounts.add(targetNum);
-                    await message.reply(
-                        `⏸️ Account ${targetNum} has been Paused.`
-                    );
-                }
-            } else if (choice === "6") {
-                const m = await message.reply(
-                    `⚠️ Are you sure you want to logout ${targetNum}?\nReply "!YES" to confirm.`
-                );
-                global.client.replies.set(m.key.id, {
-                    ...data,
-                    step: "confirm_logout"
-                });
-            }
-        } else if (data.step === "link_account") {
-            const num = choice.replace(/[^0-9]/g, "");
-            await message.reply(`⏳ Requesting pairing code for ${num}...`);
-            try {
-                const code = await global.client.pairAccount(num);
-                await message.reply(`✅ *Pairing Code:* ${code}`);
-            } catch (e) {
-                await message.reply("❌ Pairing failed. Check server logs.");
-            }
-        } else if (data.step === "add_admin") {
-            await setRole(context, choice, "admin");
-        } else if (data.step === "confirm_logout") {
-            if (choice.toUpperCase() === "YES") {
-                await message.reply(`🚪 Logging out ${targetNum}...`);
-                await sock.logout();
-                // Note: The main.js connection.update listener handles file cleanup
-            } else {
-                await message.reply("❌ Logout cancelled.");
-            }
-        }
-    }
+ config: {
+  name: "manager", aliases: ["mng", "acc"], maintainer: "Josh", cooldown: 5,
+  role: 3, category: "control", usage: "!manager",
+  description: "Link accounts and manage session state"
+ },
+ async onRun({ sock, message, senderID }) {
+  const targetNum = normalizeId(sock.user.id);
+  const sent = await message.reply(panel("Account control", [
+   `ACCOUNT  ${targetNum} · ${targetNum === global.client.mainNumber ? "PRIMARY" : "LINKED"}`,
+   "ACCESS   OWNER", "",
+   "01  Link an account", "02  Command prefix", "03  Delegate administrator",
+   "04  Session status", "05  Pause / resume", "06  Sign out", "",
+   "Reply to this menu with !1–!6."
+  ], "Josh System · Session control"));
+  global.client.replies.set(sent.key.id, { commandName: "manager", author: senderID, step: "main_menu", targetNum });
+ },
+ async onReply(context) {
+  const { sock, message, data, args } = context;
+  if (!data) return;
+  // The dispatcher verifies the author using both phone and LID aliases.
+  const choice = args.trim(), targetNum = data.targetNum;
+  const prompt = async (title, rows, step) => {
+   const sent = await message.reply(panel(title, rows, "Josh System · Reply to this prompt"));
+   global.client.replies.set(sent.key.id, { ...data, step });
+  };
+  if (data.step === "main_menu") {
+   if (choice === "1") return prompt("Link account", ["Enter the full phone number, including country code.", "Reply with !260XXXXXXXXX."], "link_account");
+   if (choice === "2") return message.reply(panel("Input protocol", ["PREFIX   !", "SCOPE    Every linked account", "EXAMPLE  !start · !stats · !help"]));
+   if (choice === "3") return prompt("Delegate administrator", ["New role: ADMIN · Below Owner", "Reply with !260XXXXXXXXX.", "Use !role <number> <role> for other access levels."], "add_admin");
+   if (choice === "4") return message.reply(panel("Session status", [
+    `ACCOUNT  ${targetNum}`,
+    `SESSION  ${global.client.activeSockets.has(targetNum) ? "CONNECTED" : "DISCONNECTED"}`,
+    `COMMANDS ${global.client.pausedAccounts.has(targetNum) ? "PAUSED" : "ACTIVE"}`,
+    "PREFIX   !", "ROLES    !role list · !admin list"
+   ]));
+   if (choice === "5") {
+    const paused = global.client.pausedAccounts.has(targetNum);
+    paused ? global.client.pausedAccounts.delete(targetNum) : global.client.pausedAccounts.add(targetNum);
+    return message.reply(panel("Session state", [`ACCOUNT  ${targetNum}`, `COMMANDS ${paused ? "RESUMED" : "PAUSED"}`]));
+   }
+   if (choice === "6") return prompt("Sign out", [`ACCOUNT  ${targetNum}`, "The account will need to be linked again.", "Reply !YES to sign out or !NO to cancel."], "confirm_logout");
+  } else if (data.step === "link_account") {
+   await message.reply(panel("Link account", [`ACCOUNT  ${choice}`, "STATE    Requesting pairing code"]));
+   try {
+    const code = await global.client.pairAccount(choice);
+    await message.reply(panel("Pairing code", [`CODE     ${code}`, "WhatsApp → Linked devices → Link with phone number instead.", "Keep this code private."]));
+   } catch {
+    await message.reply(panel("Link account", ["STATE    Pairing failed", "Check the private server logs, then retry !manager."]));
+   }
+  } else if (data.step === "add_admin") {
+   return setRole(context, choice, "admin");
+  } else if (data.step === "confirm_logout") {
+   if (choice.toUpperCase() === "YES") {
+    await message.reply(panel("Sign out", [`ACCOUNT  ${targetNum}`, "STATE    Signing out"]));
+    await sock.logout();
+   } else {
+    await message.reply(panel("Sign out", ["STATE    Cancelled"]));
+   }
+  }
+ }
 };

@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 import axios from "axios";
 
 export default {
@@ -14,7 +15,7 @@ export default {
         try {
             const res = await axios.get(`https://tinyurl.com/api-create.php?url=${encodeURIComponent(url)}`);
             await sock.sendMessage(event.key.remoteJid, { 
-                text: `🔗 ${font.bold("Shortened URL:")}\n${res.data}` 
+                text: panel("Link / Shortened URL", [res.data])
             }, { quoted: event });
         } catch (e) {
             await sock.sendMessage(event.key.remoteJid, { text: "Failed to shorten link." });

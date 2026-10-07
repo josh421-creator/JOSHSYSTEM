@@ -1,3 +1,4 @@
+import { panel, clean } from "../../utils/menu.js";
 export default {
   config: {
     name: 'lottery',
@@ -23,7 +24,7 @@ export default {
         const totalPot = lottoData.data.pool.length * ticketPrice;
         const userTickets = lottoData.data.pool.filter(id => id === senderID).length;
         return sock.sendMessage(threadID, {
-          text: `🎟️ *LOTTERY INFO* 🎟️\n\n💰 *Total Pot:* ${totalPot.toLocaleString()} pts\n👥 *Total Tickets:* ${lottoData.data.pool.length}\n🎫 *Your Tickets:* ${userTickets}\n\n_Use !lottery buy to enter!_`
+          text: panel("Lottery / Pool", [`POT      ${totalPot.toLocaleString()} points`, `TICKETS  ${lottoData.data.pool.length} total · ${userTickets} yours`, `ENTRY    ${ticketPrice} points per ticket`, "", "!lottery buy · !lottery draw"], "Josh System · Virtual economy")
         }, { quoted: event });
       }
 
@@ -53,7 +54,7 @@ export default {
         await saveTable("userData", [winner, lottoData]);
         await message.react("🎊", event);
         return sock.sendMessage(threadID, {
-          text: `🎉 *LOTTERY DRAW RESULTS* 🎉\n\n🥳 *Winner:* ${winnerName}\n💰 *Prize Won:* ${prize.toLocaleString()} pts\n\nThe pot is now empty. Start buying for the next round!`
+          text: panel("Lottery / Draw result", [`WINNER   ${clean(winnerName)}`, `PRIZE    ${prize.toLocaleString()} points`, "The pool has reset for the next round."])
         });
       }
 

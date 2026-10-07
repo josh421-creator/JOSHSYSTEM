@@ -1,3 +1,4 @@
+import { panel, clean } from "../../utils/menu.js";
 export default {
   config: {
     name: 'balance',
@@ -15,7 +16,7 @@ export default {
       const name = user.name || "User";
       const points = user.money || 0;
 
-      const balanceMsg = `👤 *User:* ${name}\n💰 *Balance:* ${points.toLocaleString()} points`;
+      const balanceMsg = panel("Point balance", [`OPERATOR ${clean(name)}`, `POINTS   ${points.toLocaleString()}`], "Next: !shop · !transfer · Josh System");
 
       await sock.sendMessage(threadID, { text: balanceMsg }, { quoted: event });
       await message.react("💳", event);

@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 import fs from "fs-extra";
 import path, { dirname } from "path";
 import axios from "axios";
@@ -16,13 +17,13 @@ export default {
         category: "owner",
         cooldown: 5,
         role: 3,
-        category: "admin"
+        // Owner-only execution is enforced by role 3.
     },
     onRun: async ({ event, sock, message, args }) => {
         try {
             const __dirname = dirname(fileURLToPath(import.meta.url));
             if (args.length < 2) {
-                return message.reply("Invalid usage!");
+                return message.reply(panel("Module lifecycle", ["ACCESS   OWNER", "", "!cmd load <file.js>", "!cmd unload <file.js>", "!cmd file <file.js>", "!cmd bin <file.js>", "!cmd install <file.js> <code or URL>", "!cmd delete <file.js>"], "Josh System · Module control"));
             }
             const action = args[0].toLowerCase();
             const commandName = args[1];

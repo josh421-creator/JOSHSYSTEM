@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 import fs from "fs-extra";
 
 export default {
@@ -13,6 +14,7 @@ export default {
         try {
             const configPath = new URL("../../cache/config.json", import.meta.url);
             const action = args[0]?.toLowerCase();
+            if (!action) return message.reply(panel("Configuration console", ["ACCESS   OWNER", "PREFIX   ! · Fixed", "", "!settings adminonly on|off", "!settings whitelist on|off", "!settings whitelist list", "!settings whitelist add|remove <number>", "", "Role policy: !role · Chat policy: !on / !off"]));
             const config = await fs.readJson(configPath);
             const threadID = event.key.remoteJid;
 
@@ -36,7 +38,7 @@ export default {
                         global.client.config.private = false;
                     return message.reply("❌ Admin-only mode is now *OFF*.");
                 } else {
-                    return message.reply("Use: *settings adminonly on/off*");
+                    return message.reply("Use: !settings adminonly on or !settings adminonly off.");
                 }
             }
 
@@ -115,7 +117,7 @@ export default {
                     return await sock.sendMessage(
                         threadID,
                         {
-                            text: listText,
+                            text: panel("Whitelist registry", [listText.replace("📋 *Whitelisted User:*\n\n", "")]),
                             mentions: mentions
                         },
                         { quoted: event }
@@ -178,7 +180,7 @@ export default {
             }
 
             return message.reply(
-                "Options: *prefix, adminonly, whitelist <on/off/add/remove/list>*"
+                panel("Configuration console", ["ACCESS   OWNER", "PREFIX   ! · Fixed", "", "!settings adminonly on|off", "!settings whitelist on|off", "!settings whitelist list", "!settings whitelist add|remove <number>", "", "Role policy: !role · Chat policy: !on / !off"])
             );
         } catch (error) {
             message.reply(`Error: ${error.message}`);

@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 import fs from 'fs';
 import path from 'path';
 import { dirname } from 'path';
@@ -228,7 +229,7 @@ export default {
 
         const sentMessage = await sock.sendMessage(chatId, {
             image: { url: imagePath },
-            caption: `💣 Minesweeper Started!\n\nUser: @${senderId.split('@')[0]}\n\n• Reply "!a1" to reveal\n• Reply "!flag a1" to flag\n• Grid: 9x9 | Mines: 10`,
+            caption: panel("Minesweeper / New session", [`PLAYER   @${senderId.split("@")[0]}`, "GRID     9 × 9 · 10 mines", "", "Reveal: !a1 · Flag: !flag a1", "Reply to the board to play."], "Josh System · Game console"),
             mentions: [senderId]
         }, { quoted: event });
 
@@ -264,7 +265,7 @@ export default {
         } else if (parts.length === 1) {
             coord = parts[0];
         } else {
-            return await sock.sendMessage(chatId, { text: "Invalid format. Use 'a1' or 'flag a1'" }, { quoted: event });
+            return await sock.sendMessage(chatId, { text: "Use !a1 or !flag a1 while replying to the board." }, { quoted: event });
         }
 
         const pos = parseCoord(coord, game.rows, game.cols);
@@ -278,12 +279,10 @@ export default {
             game.flag(pos.row, pos.col);
         }
 
-        let caption = `💣 Minesweeper\n\n`;
-        if (game.gameOver) {
-            caption += game.won ? "🏆 VICTORY! You found all mines!" : "💥 BOOM! You hit a mine!";
-        } else {
-            caption += "Reply with !c4 or !flag c4";
-        }
+        const caption = panel("Minesweeper / Board", [
+            game.gameOver ? (game.won ? "RESULT   VICTORY" : "RESULT   Mine triggered") : "STATE    IN PROGRESS",
+            ...(game.gameOver ? [] : ["Reply: !c4 · !flag c4"])
+        ], "Josh System · Game console");
 
         const imagePath = await generateBoardImage(game);
         if (!imagePath) {

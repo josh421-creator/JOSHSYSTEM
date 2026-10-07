@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 import axios from "axios";
 import fs from "fs-extra";
 import path, { dirname } from "path";
@@ -156,12 +157,12 @@ export default {
             !["on", "off", "status"].includes(args[0].toLowerCase())
         ) {
             return message.reply(
-                "📱 Autolink Commands:\n" +
-                    "• `autolink on` - Enable auto download\n" +
-                    "• `autolink off` - Disable auto download\n" +
-                    "• `autolink status` - Check current status\n\n" +
-                    "🎥 Supported platforms: " +
-                    Object.keys(supportedPlatforms).join(", ")
+                panel("Media / Autolink", [
+                    "!autolink on · Enable eligible link downloads",
+                    "!autolink off · Disable", "!autolink status · Inspect",
+                    "", "PLATFORMS " + Object.keys(supportedPlatforms).join(", "),
+                    "Only valid !command messages are processed by Josh System."
+                ])
             );
         }
 
@@ -170,36 +171,26 @@ export default {
         if (command === "status") {
             const status = settings[threadID] ? "enabled" : "disabled";
             const limits = userDownloadLimits.get(senderID) || { count: 0 };
-            const resetTime = new Date(
-                Date.now() + 3600000
-            ).toLocaleTimeString();
-
             return message.reply(
-                `📊 Auto Download Status:\n` +
-                    `➤ Current state: ${status}\n` +
-                    `➤ Your downloads: ${limits.count}/${HOURLY_LIMIT} (resets at ${resetTime})\n` +
-                    `➤ Quality: High (when available)\n` +
-                    `➤ Supported: ${Object.keys(supportedPlatforms).join(
-                        ", "
-                    )}\n\n` +
-                    `💡 Just send any supported video link to auto-download!`
+                panel("Media / Autolink status", [
+                    `STATE    ${status.toUpperCase()}`,
+                    `USAGE    ${limits.count}/${HOURLY_LIMIT} downloads`,
+                    `PLATFORMS ${Object.keys(supportedPlatforms).join(", ")}`,
+                    "Downloads apply only to eligible links in valid !command messages."
+                ])
             );
         }
 
         settings[threadID] = command === "on";
         saveGroupSettings(settings);
 
-        const statusEmoji = command === "on" ? "✅" : "❌";
         const statusText = command === "on" ? "enabled" : "disabled";
 
         return message.reply(
-            `${statusEmoji} Auto download ${statusText} for this chat!\n\n` +
-                (command === "on"
-                    ? `🎯 Send any video link from: ${Object.keys(
-                          supportedPlatforms
-                      ).join(", ")}\n` +
-                      `⚡ Downloads will be in high quality automatically!`
-                    : `💤 Auto download is now disabled.`)
+            panel("Media / Autolink policy", [
+                `STATE    ${statusText.toUpperCase()}`, "SCOPE    This enabled chat",
+                "Only eligible links in valid !command messages are processed."
+            ])
         );
     },
 

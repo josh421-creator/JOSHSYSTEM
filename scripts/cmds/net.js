@@ -1,3 +1,4 @@
+import { panel, clean } from "../../utils/menu.js";
 export default {
   config: {
     name: 'net',
@@ -20,15 +21,14 @@ export default {
       const inventory = user.data.inventory || [];
       const isVIP = inventory.includes('vip_card');
 
-      const profileMsg = `👤 *USER PROFILE* ${isVIP ? '✨[VIP]✨' : ''}\n` +
-        `━━━━━━━━━━━━━━━━━━━━━━━\n` +
-        `📝 *Name:* ${user.name || "Unknown"}\n` +
-        `💰 *Money:* ${user.money.toLocaleString()} pts\n` +
-        `📊 *Global Rank:* #${rank}\n` +
-        `✉️ *Msg Count:* ${user.msgCount || 0}\n` +
-        `🎒 *Items:* ${inventory.length} owned\n` +
-        `━━━━━━━━━━━━━━━━━━━━━━━━`;
-
+      const profileMsg = panel("Operator profile", [
+        `NAME     ${clean(user.name || "Unknown")}`,
+        `TIER     ${isVIP ? "VIP" : "STANDARD"}`,
+        `POINTS   ${user.money.toLocaleString()}`,
+        `RANK     #${rank} globally`,
+        `COMMANDS ${user.msgCount || 0} recorded`,
+        `ASSETS   ${inventory.length} owned`
+      ], "Next: !inventory · !leaderboard · Josh System");
       await sock.sendMessage(threadID, { text: profileMsg }, { quoted: event });
       await message.react("👤", event);
 

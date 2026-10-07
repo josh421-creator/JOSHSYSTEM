@@ -1,3 +1,4 @@
+import { panel, numbered, clean } from "../../utils/menu.js";
 export default {
   config: {
     name: 'leaderboard',
@@ -13,28 +14,17 @@ export default {
       const allUsers = await getTable("userData");
 
       if (!allUsers || allUsers.length === 0) {
-        return sock.sendMessage(threadID, { text: "The leaderboard is currently empty." });
+        return sock.sendMessage(threadID, { text: panel("Economy leaderboard", ["No rankings recorded yet."]) });
       }
 
       const topUsers = allUsers
         .sort((a, b) => (b.money || 0) - (a.money || 0))
         .slice(0, 10);
 
-      let leaderboardMsg = "🏆 *Top 10 Richest Users* 🏆\n\n";
-
-      topUsers.forEach((user, index) => {
-        let rankLabel;
-        if (index === 0) rankLabel = "🥇";
-        else if (index === 1) rankLabel = "🥈";
-        else if (index === 2) rankLabel = "🥉";
-        else rankLabel = `${index + 1}.`;
-
-        const name = user.name || "Unknown User";
-        const points = user.money || 0;
-
-        leaderboardMsg += `${rankLabel} *${name}*\n💰 ${points.toLocaleString()} points\n\n`;
-      });
-
+      const leaderboardMsg = panel("Economy leaderboard", [
+        "ORDER    Highest points first", "",
+        ...numbered(topUsers.map(user => `${clean(user.name || "Unknown User")} · ${(user.money || 0).toLocaleString()} points`))
+      ], "Josh System · Global rankings");
       await sock.sendMessage(threadID, { text: leaderboardMsg.trim() }, { quoted: event });
       await message.react("🏆", event);
 

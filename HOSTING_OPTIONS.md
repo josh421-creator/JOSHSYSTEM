@@ -1,5 +1,7 @@
 # Hosting options for Josh System
 
+**Zero budget:** read [FREE_HOSTING.md](FREE_HOSTING.md) first. Railway, DigitalOcean and Render paid services below require money.
+
 ## Railway — easiest managed setup
 Official pricing: https://railway.com/pricing
 Official volume guidance: https://docs.railway.com/volumes/reference

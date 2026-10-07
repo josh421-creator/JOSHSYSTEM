@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 import db from "../../utils/data.js";
 
 export default {
@@ -5,9 +6,9 @@ export default {
     name: "eval",
     countdown: 5,
     role: 3,
-    description: "",
+    description: "Evaluate JavaScript in the owner runtime",
     category: "admin",
-    usage: ""
+    usage: "!eval <JavaScript>"
   },
   onRun: async ({ sock, args, message, bot, senderID, threadID, font, proto, event }) => {
     const require = (module) => {
@@ -25,7 +26,7 @@ export default {
         msg = JSON.stringify(msg, null, 2);
       else if (typeof msg == "undefined")
         msg = "undefined";
-      message.reply(msg);
+      message.reply(panel("JavaScript / Output", ["```", String(msg), "```"], "Josh System · Owner runtime"));
     }
 
     function mapToObj(map) {
@@ -48,7 +49,7 @@ export default {
         `Stack: ${error.stack}`,
         `Name: ${error.name}`,
       ].join("\n");
-      message.reply(errorMessage);
+      message.reply(panel("JavaScript / Error", ["```", errorMessage, "```"], "Josh System · Owner runtime"));
     }
   },
 };

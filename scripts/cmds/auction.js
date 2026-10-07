@@ -1,3 +1,4 @@
+import { panel, clean } from "../../utils/menu.js";
 export default {
   config: {
     name: 'auction',
@@ -35,7 +36,7 @@ export default {
 
         await saveTable("userData", [auctionData]);
         return sock.sendMessage(threadID, {
-          text: `📢 *AUCTION STARTED*\n\n📦 *Item:* ${item}\n💰 *Starting Bid:* ${minBid.toLocaleString()} pts\n\n_Use !auction bid <amount> to participate!_`
+          text: panel("Auction / Open", [`ASSET    ${clean(item)}`, `MINIMUM  ${minBid.toLocaleString()} points`, "", "Bid: !auction bid <amount>"], "Josh System · Economy")
         }, { quoted: event });
       }
 
@@ -56,7 +57,7 @@ export default {
         await saveTable("userData", [auctionData]);
         await message.react("🔨", event);
         return sock.sendMessage(threadID, {
-          text: `📈 *New Highest Bid!*\n👤 *Bidder:* ${auctionData.data.highestBidderName}\n💰 *Amount:* ${bidAmount.toLocaleString()} pts`
+          text: panel("Auction / Bid accepted", [`BIDDER   ${clean(auctionData.data.highestBidderName)}`, `AMOUNT   ${bidAmount.toLocaleString()} points`])
         });
       }
 
@@ -84,14 +85,14 @@ export default {
         await saveTable("userData", [winner, auctionData]);
         await message.react("🎊", event);
         return sock.sendMessage(threadID, {
-          text: `🏁 *AUCTION CLOSED*\n\n📦 *Item:* ${item}\n🥳 *Winner:* ${winner.name || winnerID}\n💰 *Final Price:* ${finalPrice.toLocaleString()} pts\n\n_The item has been added to the winners inventory!_`
+          text: panel("Auction / Closed", [`ASSET    ${clean(item)}`, `WINNER   ${clean(winner.name || winnerID)}`, `SETTLED  ${finalPrice.toLocaleString()} points`, "The item is now in the winner’s inventory."])
         });
       }
 
       if (!subCommand) {
-        if (!auctionData.data.active) return message.reply("There is no active auction. Use !auction start <item> <price>");
+        if (!auctionData.data.active) return message.reply(panel("Auction / Controls", ["STATE    No active auction", "", "!auction start <item> <minimum_bid>", "!auction bid <amount>", "!auction end"]));
         return sock.sendMessage(threadID, {
-          text: `🔨 *CURRENT AUCTION*\n\n📦 *Item:* ${auctionData.data.item}\n💰 *Current Bid:* ${auctionData.data.currentBid.toLocaleString()} pts\n👤 *Highest Bidder:* ${auctionData.data.highestBidderName}`
+          text: panel("Auction / Live", [`ASSET    ${clean(auctionData.data.item)}`, `BID      ${auctionData.data.currentBid.toLocaleString()} points`, `LEADER   ${clean(auctionData.data.highestBidderName)}`, "", "!auction bid <amount> · !auction end"])
         });
       }
 

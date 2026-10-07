@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 import fs from "fs";
 import path from "path";
 import { dirname } from "path";
@@ -293,9 +294,12 @@ export default {
             chatId,
             {
                 image: { url: imagePath },
-                caption: `♟️ Checkers Game Started!\n\nCurrent Turn: White (@${senderId.split('@')[0]})\n\n${
-                    mustJump ? "You must jump!" : ""
-                }\n\nReply with ! before the move: fromSquare toSquare (e.g., c3 d4).\nWaiting for Player 2 to join by replying to the next move!`,
+                caption: panel("Checkers / New session", [
+                    `WHITE    @${senderId.split("@")[0]}`, "BLACK    Awaiting player two", "TURN     WHITE",
+                    ...(mustJump ? ["ACTION   A capture is required"] : []), "",
+                    "Reply to the board with !c3 d4.",
+                    "Player two joins by replying to the next board.", "Resign: !resign"
+                ], "Josh System · Game console"),
                 mentions: [senderId]
             },
             { quoted: event }
@@ -415,15 +419,12 @@ export default {
         const gameOver = game.isGameOver();
         const nextMustJump = game.hasJumps(game.currentPlayer);
 
-        let caption = `♟️ Checkers\n\nCurrent Turn: ${
-            game.currentPlayer === 1 ? "White" : "Black"
-        }\nPlayer: @${players[game.currentPlayer] ? players[game.currentPlayer].split('@')[0] : "Waiting for Join..."}\n\n${
-            nextMustJump ? "You must jump!" : ""
-        }`;
-
-        if (gameOver) {
-            caption = `♟️ Checkers\n\n${gameOver.reason}`;
-        }
+        const caption = panel("Checkers / Board", gameOver ? [gameOver.reason] : [
+            `TURN     ${game.currentPlayer === 1 ? "WHITE" : "BLACK"}`,
+            `PLAYER   @${players[game.currentPlayer] ? players[game.currentPlayer].split("@")[0] : "Waiting"}`,
+            ...(nextMustJump ? ["ACTION   A capture is required"] : []), "",
+            "Reply: !c3 d4 · Resign: !resign"
+        ], "Josh System · Game console");
 
         const imagePath = await generateBoardImage(game);
         if (!imagePath) {

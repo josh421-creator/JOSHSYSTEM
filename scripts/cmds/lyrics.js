@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 import axios from "axios";
 
 export default {
@@ -15,7 +16,7 @@ export default {
         const query = args.join(" ");
 
         if (!query) {
-            return await sock.sendMessage(chatId, { text: `🎶 *What song are we looking for?*\nExample: ${font.bold(".lyrics Never Gonna Give You Up")}` }, { quoted: event });
+            return await sock.sendMessage(chatId, { text: panel("Lyrics / Search", ["!lyrics <song name>", "Example: !lyrics Never Gonna Give You Up"]) }, { quoted: event });
         }
 
         try {

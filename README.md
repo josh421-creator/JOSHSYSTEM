@@ -4,7 +4,7 @@ Josh's modular WhatsApp bot: games, quizzes, media tools, economy commands and g
 
 Chats start disabled. Enable each wanted chat as an authorized operator with **!on**. Unknown commands and unauthorized inputs stay silent.
 
-Every command and interactive answer starts with **!**. Examples: `!help`, `!balance`, `!quiz`, `!chess`. Ordinary messages, mentions and emoji reactions do not activate commands. Reply to game/menu messages with `!1`, `!A`, `!e2 e4` or `!flag a1` as appropriate.
+Every command and interactive answer starts with **!**. Examples: `!start`, `!help`, `!stats`, `!balance`, `!quiz`, `!chess`. Ordinary messages, mentions and emoji reactions do not activate commands. Reply to game/menu messages with `!1`, `!A`, `!e2 e4` or `!flag a1` as appropriate.
 
 ## Connect locally
 
@@ -36,7 +36,7 @@ See [ACCESS.md](ACCESS.md) for the complete hierarchy, number-target syntax, and
 
 ## Hosting and updates
 
-See [HOSTING.md](HOSTING.md) for Docker deployment and [HOSTING_OPTIONS.md](HOSTING_OPTIONS.md) for Railway, DigitalOcean and Render setup. A continuously running Node.js host with persistent storage is required. Run one instance per session/data volume. The included file-based authentication is intended for a personal bot; a larger managed service would need a transactional authentication store.
+Start with [FREE_HOSTING.md](FREE_HOSTING.md) for a zero-budget deployment. See [HOSTING.md](HOSTING.md) for Docker deployment and [HOSTING_OPTIONS.md](HOSTING_OPTIONS.md) for paid provider setup. A continuously running Node.js host with persistent storage is required. Run one instance per session/data volume. The included file-based authentication is intended for a personal bot; a larger managed service would need a transactional authentication store.
 
 The entry point is `index.js`; the runtime is `josh.js`. Settings, sessions, balances and game data persist on the volumes specified in `compose.yaml`.
 
@@ -46,6 +46,8 @@ Optional API commands need your own environment keys. Some third-party downloade
 
 `npm test` checks command access, fixed-prefix handling and interactive replies. A real WhatsApp login and live external services must be tested after deployment.
 
-## Attribution
+## Branding
 
-This is a maintained adaptation of supplied code. Original credits and licensing context are retained in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); bot branding and sticker metadata use Josh System / Josh.
+Bot menus, startup output and sticker metadata use Josh System / Josh. Dependency licenses remain with their respective packages.
+
+The operator console is available through `!start`, `!menu` or `!help`. Runtime telemetry uses `!stats`, `!status` or `!ping`. See [MENUS.md](MENUS.md) for the updated menu entry points. For a zero-budget deployment, start with [FREE_HOSTING.md](FREE_HOSTING.md).

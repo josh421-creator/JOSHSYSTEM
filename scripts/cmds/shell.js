@@ -1,53 +1,16 @@
-import { spawn } from "child_process";
+import { spawn } from "node:child_process";
+import { panel } from "../../utils/menu.js";
 
 export default {
-    config: {
-        name: "shell",
-        description: "bash shell",
-        role: 3,
-        cooldown: 5,
-        category: "admin"
-    },
-
-    onRun: async function ({ message, args, font }) {
-        const input = args.join(" ");
-        if (!input) {
-            return message.send("You can not execute an empty command");
-        }
-        const runner = spawn(input, { shell: true });
-
-        runner.stdout.on("data", data => {
-            message.send(
-                `👨‍💻 » | ${font.bold(
-                    "Console"
-                )}\n_____________________\n${data.toString()}`
-            );
-        });
-
-        runner.stderr.on("data", data => {
-            message.send(
-                `👨‍💻» | ${font.bold(
-                    "Error"
-                )}\n________________________\n${data.toString()}`
-            );
-        });
-
-        runner.on("error", error => {
-            message.send(
-                `👨‍💻» | ${font.bold("Error")}\n________________________\n${
-                    error.message
-                }`
-            );
-        });
-
-        runner.on("close", code => {
-            if (code !== 0) {
-                message.send(
-                    `👨‍💻» | ${font.bold(
-                        "Exit Code"
-                    )}\n________________________\nCommand exited with code ${code}`
-                );
-            }
-        });
-    }
+ config: { name: "shell", description: "Execute a shell command in the owner runtime", usage: "!shell <command>", role: 3, cooldown: 5, category: "owner" },
+ async onRun({ message, args }) {
+  const input = args.join(" ");
+  if (!input) return message.send(panel("Shell / Console", ["ACCESS   OWNER", "Usage: !shell <command>"]));
+  const send = (title, output) => message.send(panel("Shell / " + title, ["```", String(output), "```"], "Josh System · Owner runtime"));
+  const runner = spawn(input, { shell: true });
+  runner.stdout.on("data", data => send("Output", data));
+  runner.stderr.on("data", data => send("Error", data));
+  runner.on("error", error => send("Error", error.message));
+  runner.on("close", code => { if (code !== 0) send("Exit status", `Command exited with code ${code}`); });
+ }
 };

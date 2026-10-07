@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 import axios from "axios";
 import fs from "fs";
 import path from "path";
@@ -58,11 +59,11 @@ const startMonitoring = (sock, font) => {
                             if (status === 403) statusText = "403 (Forbidden)";
 
                             await sock.sendMessage(site.threadID, {
-                                text: `✅ *${font.bold("MONITOR UP")}*\n\n` +
-                                      `🔗 URL: ${site.url}\n` +
-                                      `📶 Status: ${statusText}\n` +
-                                      `⚡ Latency: ${latency}ms\n` +
-                                      `📈 Uptime: ${((site.successChecks / site.totalChecks) * 100).toFixed(2)}%`
+                                text: panel("Monitor / Recovery", [
+                                    `URL      ${site.url}`, `HTTP     ${statusText}`,
+                                    `LATENCY  ${latency} ms`,
+                                    `UPTIME   ${((site.successChecks / site.totalChecks) * 100).toFixed(2)}%`
+                                ])
                             });
                         }
                     } else {
@@ -84,14 +85,14 @@ const startMonitoring = (sock, font) => {
                             const ssUrl = `https://image.thum.io/get/width/1920/crop/1080/${site.url}`;
                             await sock.sendMessage(site.threadID, {
                                 image: { url: ssUrl },
-                                caption: `🚨 *${font.bold("MONITOR DOWN")}*\n\n` +
-                                         `🔗 URL: ${site.url}\n` +
-                                         `❌ Reason: ${reason}\n` +
-                                         `📉 Uptime: ${((site.successChecks / site.totalChecks) * 100).toFixed(2)}%`
+                                caption: panel("Monitor / Incident", [
+                                    `URL      ${site.url}`, `REASON   ${reason}`,
+                                    `UPTIME   ${((site.successChecks / site.totalChecks) * 100).toFixed(2)}%`
+                                ])
                             });
                         } catch (ssErr) {
                             await sock.sendMessage(site.threadID, {
-                                text: `🚨 *${font.bold("MONITOR DOWN")}*\n\nURL: ${site.url}\nReason: ${reason}`
+                                text: panel("Monitor / Incident", [`URL      ${site.url}`, `REASON   ${reason}`])
                             });
                         }
                     }
@@ -143,17 +144,15 @@ export default {
                 const res = await axios.get(input, { timeout: 20000, validateStatus: () => true });
                 const latency = Date.now() - start;
 
-                let statusEmoji = isOnline(res.status) ? "✅" : "❌";
                 let statusMsg = `${res.status} ${res.statusText}`;
 
                 if (res.status === 429) statusMsg = "429 Too Many Requests (Online)";
                 if (res.status === 403) statusMsg = "403 Forbidden (Online)";
 
                 await sock.sendMessage(threadID, {
-                    text: `🖥️ *${font.bold("CHECK RESULT")}*\n\n` +
-                          `🔗 *URL:* ${input}\n` +
-                          `📊 *Status:* ${statusMsg} ${statusEmoji}\n` +
-                          `⚡ *Latency:* ${latency}ms`
+                    text: panel("Monitor / Check", [
+                        `URL      ${input}`, `HTTP     ${statusMsg}`, `LATENCY  ${latency} ms`
+                    ])
                 }, { quoted: event });
 
             } catch (e) {
@@ -186,12 +185,11 @@ export default {
             const list = data.filter(s => s.threadID === threadID);
             if (!list.length) return message.reply("No active monitors.");
 
-            let msg = `📊 *${font.bold("UPTIME DASHBOARD")}*\n\n`;
-            list.forEach((s, i) => {
+            const msg = panel("Monitor dashboard", list.flatMap((s, i) => {
                 const uptime = s.totalChecks ? ((s.successChecks / s.totalChecks) * 100).toFixed(1) : "0.0";
-                const status = s.isPaused ? "⏸️" : s.lastStatus ? "✅" : "🚨";
-                msg += `${i + 1}. ${status} ${s.url}\n   Uptime: ${uptime}%\n\n`;
-            });
+                return [`${String(i + 1).padStart(2, "0")}  ${s.url}`,
+                    `STATE    ${s.isPaused ? "PAUSED" : s.lastStatus ? "UP" : "DOWN"} · ${uptime}% uptime`, ""];
+            }), "Josh System · Website monitoring");
             await message.reply(msg);
 
         } else if (action === "remove") {
@@ -202,7 +200,7 @@ export default {
             await message.reply("🗑️ Monitor removed.");
 
         } else {
-            await message.reply(`*UPTIME COMMANDS:*\n!uptime add [url]\n!uptime list\n!uptime remove [index]\n!uptime check [url]`);
+            await message.reply(panel("Monitor / Controls", ["!uptime add <URL>", "!uptime list", "!uptime remove <index>", "!uptime check <URL>"]));
         }
     }
 };

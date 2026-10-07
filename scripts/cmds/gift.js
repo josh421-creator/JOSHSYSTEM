@@ -5,7 +5,7 @@ export default {
     role: 0,
     category: "economy",
     maintainer: "Josh",
-    usage: "!gift (reply to user)"
+    usage: "!gift [number, mention or reply]"
   },
 
   async onRun({ sock, event, threadID, message, getUserData, saveTable, senderID }) {

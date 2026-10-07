@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 import axios from "axios";
 
 export default {
@@ -10,7 +11,7 @@ export default {
         const type = event.message?.conversation?.toLowerCase().includes("truth") ? "truth" : "dare";
         try {
             const res = await axios.get(`https://api.truthordarebot.xyz/v1/${type}`);
-            await sock.sendMessage(event.key.remoteJid, { text: `🎮 ${font.bold(type.toUpperCase())}:\n\n${res.data.question}` }, { quoted: event });
+            await sock.sendMessage(event.key.remoteJid, { text: panel("Truth or dare / " + type, [res.data.question]) }, { quoted: event });
         } catch (e) {
             sock.sendMessage(event.key.remoteJid, { text: "Game server is down." });
         }

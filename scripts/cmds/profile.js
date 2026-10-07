@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 export default {
     config: {
         name: "profile",
@@ -35,7 +36,7 @@ export default {
 
             await sock.sendMessage(event.key.remoteJid, {
                 image: { url: ppUrl },
-                caption: `🖼️ Profile picture of @${userId.split("@")[0]}`,
+                caption: panel("Profile / Photo", [`USER     @${userId.split("@")[0]}`]),
                 contextInfo: { mentionedJid: [userId] }
             });
         } catch (err) {

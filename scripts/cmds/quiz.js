@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 import axios from "axios";
 import fs from "fs";
 import path from "path";
@@ -126,50 +127,18 @@ function saveLeaderboard(currentLeaderboard) {
 let leaderboard = loadLeaderboard();
 
 function getHelpMessage(page) {
-    const usage = "quiz <subject> [type] [year]";
-    const subjectList =
-        AVAILABLE_SUBJECTS.slice(0, 10)
-            .map(s => `• ${s}`)
-            .join("\n") + `\n...(Type 'quiz' for full list)`;
-
-    if (page === "main") {
-        return `
-📚 *Quiz Command Help* 📚
-
-*Usage:* \`${usage}\`
-*Leaderboard:* \`quiz leaderboard\`
----
-
-*Page 1/2: Basics & Subject List*
-- Run \`quiz\` with no arguments to see the full list of available subjects.
-- Start a quiz by specifying a subject: \`quiz chemistry\`
-
-This cmd uses specific names for subjects. If you're unsure, check the list below:
-${subjectList}
-
-To see optional filters, type: \`quiz help filters\`
-        `.trim();
-    } else if (page === "filters") {
-        return `
-⚙️ *Quiz Command Help* ⚙️
-
-*Page 2/2: Optional Filters*
-Filters let you narrow down the questions you receive. You can use one or both.
-
-1. *[type]*: Filter by exam type.
-   - *Example:* \`quiz physics utme\`
-   - *Supported Types:* \`utme\`, \`wassce\`, \`post-utme\`
-
-2. *[year]*: Filter by the question's year.
-   - *Example:* \`quiz biology wassce 2010\`
-   - *Format:* Must be a four-digit year (e.g., \`2005\`, \`2013\`).
-
-*Remember:* Subject is always required!
-
-To return to the main help page, type: \`quiz help main\`
-        `.trim();
-    }
-    return `Invalid help page. Use \`quiz help main\` or \`quiz help filters\`.`;
+ if (page === "main") return panel("Quiz / Guide", [
+  "Start: !quiz <subject> [type] [year]", "Example: !quiz chemistry", "Scores: !quiz leaderboard", "",
+  "*Subject sample*", ...AVAILABLE_SUBJECTS.slice(0, 10).map(s => "!quiz " + s), "",
+  "All subjects: !quiz", "Filters: !quiz help filters", "Reply to a question with !A, !B, !C, !D or !E."
+ ]);
+ if (page === "filters") return panel("Quiz / Filters", [
+  "TYPE     utme · wassce · post-utme",
+  "YEAR     Four digits, for example 2010", "",
+  "!quiz physics utme", "!quiz biology wassce 2010", "",
+  "Back: !quiz help main"
+ ]);
+ return panel("Quiz / Guide", ["!quiz help main", "!quiz help filters"]);
 }
 
 export default {
@@ -194,7 +163,7 @@ export default {
 
                 if (scores.length === 0) {
                     return await sock.sendMessage(threadID, {
-                        text: "🏆 The quiz leaderboard is currently empty. Be the first to score!"
+                        text: panel("Quiz / Rankings", ["No scores recorded yet.", "Start: !quiz"])
                     });
                 }
 
@@ -207,11 +176,7 @@ export default {
                     .join("\n");
 
                 return await sock.sendMessage(threadID, {
-                    text: `🏆 *Quiz Top ${
-                        scores.length
-                    } Leaderboard* 🏆\n\n${leaderboardText}\n\nYour score: ${
-                        leaderboard[senderID]?.score || 0
-                    }`
+                    text: panel("Quiz / Rankings", [leaderboardText, "", `YOUR SCORE ${leaderboard[senderID]?.score || 0}`])
                 });
             }
 
@@ -250,13 +215,13 @@ export default {
                     subj => `• ${subj}`
                 ).join("\n");
                 return await sock.sendMessage(threadID, {
-                    text: `📚 Available Quiz Subjects:\n\n${categoryList}\n\nTo start, use: quiz <subject> [type] [year]\n(Example: quiz chemistry utme 2010)\n\nFor help, type: \`quiz help\``
+                    text: panel("Quiz / Subjects", [categoryList, "", "!quiz <subject> [type] [year]", "Example: !quiz chemistry utme 2010", "Guide: !quiz help"])
                 });
             }
 
             if (!AVAILABLE_SUBJECTS.includes(subject)) {
                 return await sock.sendMessage(threadID, {
-                    text: `Subject "${subject}" is not valid. Use \`quiz\` to see available subjects.`
+                    text: `Subject "${subject}" is not valid. Use !quiz to see available subjects.`
                 });
             }
 
@@ -364,11 +329,11 @@ Format:
                 type ? ` | Type: ${type.toUpperCase()}` : ""
             }${year ? ` | Year: ${year}` : ""}`;
 
-            const questionFormatted = `🧠 ${info}\n\n${questionText}\n\n${options
-                .map((opt, i) => `${String.fromCharCode(65 + i)}. ${opt}`)
-                .join(
-                    "\n"
-                )}\n\nReply with !A, !B, !C, or !D.`;
+            const questionFormatted = panel("Quiz / Question", [
+                info, "", questionText, "",
+                ...options.map((opt, i) => `${String.fromCharCode(65 + i)}. ${opt}`), "",
+                "Reply to this question with " + options.map((_, i) => "!" + String.fromCharCode(65 + i)).join(", ") + "."
+            ], "Josh System · Study console");
 
             const sentMessage = await sock.sendMessage(threadID, {
                 text: questionFormatted
@@ -415,14 +380,14 @@ Format:
             leaderboard[sender] = currentData;
 
             await sock.sendMessage(threadID, {
-                text: `🎉 Correct! The answer was: ${correctAnswerKey} (${correctAnswerText})\n\nYour current score: ${currentData.score}`
+                text: panel("Quiz / Result", ["RESULT   CORRECT", `ANSWER   ${correctAnswerKey} · ${correctAnswerText}`, `SCORE    ${currentData.score}`])
             });
         } else if (["A", "B", "C", "D", "E"].includes(replyAnswer)) {
             currentData.name = event.pushName || currentData.name;
             leaderboard[sender] = currentData;
 
             await sock.sendMessage(threadID, {
-                text: `❌ Incorrect. The correct answer was: ${correctAnswerKey} (${correctAnswerText})\n\nYour current score: ${currentData.score}`
+                text: panel("Quiz / Result", ["RESULT   INCORRECT", `ANSWER   ${correctAnswerKey} · ${correctAnswerText}`, `SCORE    ${currentData.score}`])
             });
         } else {
             return await sock.sendMessage(threadID, {

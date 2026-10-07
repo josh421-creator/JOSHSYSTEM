@@ -1,3 +1,4 @@
+import { panel, clean } from "../../utils/menu.js";
 import axios from "axios";
 export default {
   config: {
@@ -32,7 +33,7 @@ export default {
           {
             image: buffer,
             mimetype: "image/jpeg",
-            caption: `✅ Image generation completed.\nPrompt: ${prompt}`,
+            caption: panel("Image / Render complete", [`PROMPT   ${clean(prompt)}`]),
           },
           {
             quoted: event,

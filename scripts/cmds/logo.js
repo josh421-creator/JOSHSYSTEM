@@ -1,3 +1,4 @@
+import { panel, clean } from "../../utils/menu.js";
 import axios from "axios";
 import fs from "fs";
 import path from "path";
@@ -14,7 +15,6 @@ export default {
     },
 
     async onRun({ sock, event, args, threadID, font }) {
-        if (!args.length) return sock.sendMessage(threadID, { text: "❌ Provide text for the logo." }, { quoted: event });
 
         const styles = {
             "3d": "flag3dtext",
@@ -32,6 +32,8 @@ export default {
             "bplogo": "blackpinklogo",
             "cloud": "effectclouds"
         };
+
+        if (!args.length) return sock.sendMessage(threadID, { text: panel("Logo / Studio", ["!logo <style> <text>", "!logo <text> · Random style", "", "*Available styles*", Object.keys(styles).join(" · ")]) }, { quoted: event });
 
         let style, text;
         const inputStyle = args[0].toLowerCase();
@@ -65,7 +67,7 @@ export default {
 
                 await sock.sendMessage(threadID, {
                     image: { url: tempFilePath },
-                    caption: `✨ ${font.bold("LOGO GENERATED")}\n📝 ${font.bold("Text:")} ${text}\n🎨 ${font.bold("Style:")} ${style}`
+                    caption: panel("Logo / Render complete", [`TEXT     ${clean(text)}`, `STYLE    ${style}`])
                 }, { quoted: event });
 
                 if (fs.existsSync(tempFilePath)) fs.unlinkSync(tempFilePath);

@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 export default {
     config: {
         name: "poll",
@@ -9,7 +10,7 @@ export default {
         const question = query[0];
         const options = query.slice(1);
 
-        if (!question || options.length < 2) return sock.sendMessage(threadID, { text: "Usage: .poll Question|Option1|Option2" });
+        if (!question || options.length < 2) return sock.sendMessage(threadID, { text: panel("Poll / Compose", ["!poll Question|Option1|Option2", "Example: !poll Deploy today?|Yes|No"]) });
 
         await sock.sendMessage(threadID, {
             poll: {

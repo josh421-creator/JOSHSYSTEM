@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 export default {
   config: {
     name: 'daily',
@@ -23,7 +24,7 @@ export default {
 
         await message.react("⏳", event);
         return sock.sendMessage(threadID, {
-          text: `🕒 *Cooldown Active*\n\nYou can claim again in *${hours}h ${minutes}m*.`
+          text: panel("Daily / Cooldown", [`NEXT     ${hours}h ${minutes}m`])
         }, { quoted: event });
       }
 
@@ -42,7 +43,7 @@ export default {
 
       await message.react("🎁", event);
       await sock.sendMessage(threadID, {
-        text: `🎉 *Daily Reward!*\n\n💰 Received: *${reward.toLocaleString()}* points${hasBooster ? ' (incl. 🚀 Booster)' : ''}\n💳 Balance: *${user.money.toLocaleString()}*`
+        text: panel("Daily / Reward", [`CREDIT   ${reward.toLocaleString()} points`, `BOOSTER  ${hasBooster ? "ACTIVE" : "NONE"}`, `BALANCE  ${user.money.toLocaleString()} points`])
       }, { quoted: event });
 
     } catch (error) {

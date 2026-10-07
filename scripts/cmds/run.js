@@ -1,3 +1,4 @@
+import { panel } from "../../utils/menu.js";
 import axios from "axios";
 
 export default {
@@ -29,10 +30,7 @@ export default {
             return await sock.sendMessage(
                 chatId,
                 {
-                    text: `*${font.bold("CODE RUNNER")}*\n\n` +
-                          `1. *Direct:* !run <lang> <code>\n` +
-                          `2. *Reply:* Reply to code with !run <lang>\n\n` +
-                          `*Example:* !run python print("Hello")`
+                    text: panel("Code / Runner", ["!run <language> <code>", "Or reply to code with !run <language>.", "Example: !run python print(2 + 2)"])
                 },
                 { quoted: event }
             );
@@ -65,7 +63,7 @@ export default {
                 resultMsg += `_Code executed successfully with no output._`;
             }
 
-            await sock.sendMessage(chatId, { text: resultMsg }, { quoted: event });
+            await sock.sendMessage(chatId, { text: panel("Code / Execution result", [resultMsg.replace(/^💻[^\n]+\n\n/, "").replace("━━━━━━━━━━━━━━━━━━\n", "")], "Josh System · Code console") }, { quoted: event });
             await sock.sendMessage(chatId, { react: { text: "✅", key: event.key } });
 
         } catch (error) {
