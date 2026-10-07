@@ -4,7 +4,7 @@ export default {
     description: 'Claim your daily reward (Boosted if you own a Booster)',
     role: 0,
     category: "economy",
-    author: "lance",
+    maintainer: "Josh",
     usage: "!daily"
   },
 
@@ -20,10 +20,10 @@ export default {
         const remaining = cooldown - (now - lastClaim);
         const hours = Math.floor(remaining / (1000 * 60 * 60));
         const minutes = Math.floor((remaining % (1000 * 60 * 60)) / (1000 * 60));
-        
+
         await message.react("⏳", event);
-        return sock.sendMessage(threadID, { 
-          text: `🕒 *Cooldown Active*\n\nYou can claim again in *${hours}h ${minutes}m*.` 
+        return sock.sendMessage(threadID, {
+          text: `🕒 *Cooldown Active*\n\nYou can claim again in *${hours}h ${minutes}m*.`
         }, { quoted: event });
       }
 
@@ -41,8 +41,8 @@ export default {
       await saveTable("userData", [user]);
 
       await message.react("🎁", event);
-      await sock.sendMessage(threadID, { 
-        text: `🎉 *Daily Reward!*\n\n💰 Received: *${reward.toLocaleString()}* points${hasBooster ? ' (incl. 🚀 Booster)' : ''}\n💳 Balance: *${user.money.toLocaleString()}*` 
+      await sock.sendMessage(threadID, {
+        text: `🎉 *Daily Reward!*\n\n💰 Received: *${reward.toLocaleString()}* points${hasBooster ? ' (incl. 🚀 Booster)' : ''}\n💳 Balance: *${user.money.toLocaleString()}*`
       }, { quoted: event });
 
     } catch (error) {

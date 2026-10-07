@@ -25,7 +25,7 @@ export default {
                 {
                     text: `🧩 ${font.bold(
                         "RIDDLE TIME"
-                    )}\n\n${riddle}\n\n_Reply to this message with your answer!_`
+                    )}\n\n${riddle}\n\n_Reply to this message using ! before your answer with your answer!_`
                 },
                 { quoted: event }
             );

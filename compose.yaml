@@ -1,0 +1,22 @@
+services:
+  joshsystem:
+    build: .
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 7030
+    ports:
+      - "127.0.0.1:7030:7030"
+    volumes:
+      - bot_cache:/app/cache
+      - bot_database:/app/utils/data
+      - command_cache:/app/scripts/cmds/cache
+      - command_tmp:/app/scripts/cmds/tmp
+    stop_grace_period: 20s
+volumes:
+  bot_cache:
+  bot_database:
+  command_cache:
+  command_tmp:

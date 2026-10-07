@@ -4,13 +4,13 @@ export default {
     description: 'Bet points on a coin flip (Heads/Tails)',
     role: 0,
     category: "economy",
-    author: "lance",
+    maintainer: "Josh",
     usage: "!gamble <amount>"
   },
 
   async onRun({ sock, event, threadID, message, getUserData, saveTable, senderID, args }) {
     const bet = parseInt(args[0]);
-    
+
     if (isNaN(bet) || bet < 50) {
       return message.reply("Please enter a valid bet (Minimum 50 points).");
     }

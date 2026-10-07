@@ -268,7 +268,7 @@ export default {
         description: "Play a game of checkers with image-based board",
         category: "games",
         usage: `${global.client.config.PREFIX}checkers`,
-        author: "lance"
+        maintainer: "Josh"
     },
 
     async onRun({ sock, event, args }) {
@@ -295,7 +295,7 @@ export default {
                 image: { url: imagePath },
                 caption: `♟️ Checkers Game Started!\n\nCurrent Turn: White (@${senderId.split('@')[0]})\n\n${
                     mustJump ? "You must jump!" : ""
-                }\n\nReply with move: fromSquare toSquare (e.g., c3 d4).\nWaiting for Player 2 to join by replying to the next move!`,
+                }\n\nReply with ! before the move: fromSquare toSquare (e.g., c3 d4).\nWaiting for Player 2 to join by replying to the next move!`,
                 mentions: [senderId]
             },
             { quoted: event }
@@ -304,7 +304,7 @@ export default {
         global.client.replies.set(sentMessage.key.id, {
             commandName: this.config.name,
             game: game,
-            players: players, 
+            players: players,
             mid: sentMessage
         });
 
@@ -324,10 +324,7 @@ export default {
     }) => {
         const { game, players, mid } = data;
         const chatId = threadID;
-        const replyText =
-            event.message?.conversation ||
-            event.message?.extendedTextMessage?.text ||
-            "";
+        const replyText = typeof args === "string" ? args : args.join(" ");
 
         if (game.currentPlayer === 2 && players[2] === null) {
             if (senderID === players[1]) {
@@ -335,7 +332,7 @@ export default {
             }
             players[2] = senderID;
         }
-        
+
         if (players[game.currentPlayer] && players[game.currentPlayer] !== senderID) {
             return await sock.sendMessage(
                 chatId,
@@ -404,9 +401,9 @@ export default {
             currentRow = to.row;
             currentCol = to.col;
         }
-        
+
         let turnSwitched = false;
-        
+
         if (game.hasJumps(game.currentPlayer)) {
              game.currentPlayer = game.currentPlayer === 1 ? 2 : 1;
              turnSwitched = true;
@@ -417,13 +414,13 @@ export default {
 
         const gameOver = game.isGameOver();
         const nextMustJump = game.hasJumps(game.currentPlayer);
-        
+
         let caption = `♟️ Checkers\n\nCurrent Turn: ${
             game.currentPlayer === 1 ? "White" : "Black"
         }\nPlayer: @${players[game.currentPlayer] ? players[game.currentPlayer].split('@')[0] : "Waiting for Join..."}\n\n${
             nextMustJump ? "You must jump!" : ""
         }`;
-        
+
         if (gameOver) {
             caption = `♟️ Checkers\n\n${gameOver.reason}`;
         }

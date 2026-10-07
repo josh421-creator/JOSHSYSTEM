@@ -103,7 +103,7 @@ export default {
           contextInfo: {
             externalAdReply: {
               title: title,
-              body: "Downloaded via Sypher bot",
+              body: "Downloaded via Josh System",
               thumbnailUrl: thumbnail,
               sourceUrl: videoUrl,
               mediaType: 1,

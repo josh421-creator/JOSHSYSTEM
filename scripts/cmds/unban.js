@@ -4,7 +4,7 @@ export default {
     description: 'Unban a user',
     role: 1,
     category: "admin",
-    author: "lance",
+    maintainer: "Josh",
     usage: "!unban (reply to user or provide ID)"
   },
 

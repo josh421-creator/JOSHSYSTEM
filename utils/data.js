@@ -1,4 +1,5 @@
 import path from "path";
+import fs from "node:fs";
 import sqlite3 from "sqlite3";
 import { fileURLToPath } from "url";
 
@@ -14,22 +15,23 @@ const dataCache = {
 };
 
 export async function initSQLite() {
-    const dbPath = path.join(__dirname, "data", "data.sqlite");
+    const dbPath = process.env.SQLITE_PATH || path.join(__dirname, "data", "data.sqlite");
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     db = new sqlite3.Database(dbPath);
 
     const tables = {
         userData: `CREATE TABLE IF NOT EXISTS userData (
-      id TEXT PRIMARY KEY, 
-      banned INTEGER DEFAULT 0, 
-      name TEXT, 
-      exp INTEGER DEFAULT 0, 
-      money INTEGER DEFAULT 0, 
-      msgCount INTEGER DEFAULT 0, 
+      id TEXT PRIMARY KEY,
+      banned INTEGER DEFAULT 0,
+      name TEXT,
+      exp INTEGER DEFAULT 0,
+      money INTEGER DEFAULT 0,
+      msgCount INTEGER DEFAULT 0,
       data TEXT
     )`,
         groupData: `CREATE TABLE IF NOT EXISTS groupData (
-      id TEXT NOT NULL PRIMARY KEY, 
-      name TEXT, 
+      id TEXT NOT NULL PRIMARY KEY,
+      name TEXT,
       banned INTEGER DEFAULT 0,
       data TEXT
     )`
@@ -223,6 +225,7 @@ export async function isGroupBanned(groupId) {
 
 export { dataCache };
 export default {
+    close,
     initSQLite,
     getTable,
     getUserData,
@@ -236,3 +239,5 @@ export default {
     runSQL,
     dataCache
 };
+
+export function close() { return new Promise((resolve, reject) => db ? db.close(e => e ? reject(e) : resolve()) : resolve()); }

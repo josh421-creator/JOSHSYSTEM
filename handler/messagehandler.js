@@ -1,333 +1,61 @@
-import commandHander from "./commandHandler.js";
-import handleOnReaction from "./handleOnReaction.js";
+import commandHandler from "./commandHandler.js";
 import handleOnReply from "./handleOnReply.js";
 import handleOnChat from "./handleonChat.js";
-import handleOnMention from "./handleOnMention.js";
-
-import {
-    handleDatabase,
-    setgroupBanned,
-    setuserBanned
-} from "./handleDatabase.js";
-
-import db, {
-    getGroupData,
-    getTable,
-    getUserData,
-    saveTable,
-    dataCache
-} from "../utils/data.js";
-
-class MessageHandler {
-    constructor({ font, sock, log, proto }) {
-        this.font = font;
-        this.sock = sock;
-        this.log = log;
-        this.proto = proto;
-
-        const myNumber = this.sock.user.id.split(":")[0].split("@")[0];
-        const accountSettings = global.client.accountSettings?.[myNumber] || {};
-
-        this.prefix = accountSettings.prefix || global.client.config.PREFIX;
-
-        const isMainAccount = myNumber === global.client.mainNumber;
-        this.admins = isMainAccount
-            ? global.client.config.admins
-            : accountSettings.admins || [];
-    }
-
-    async mainFunc({ senderID, threadID, event, message, args, bot }) {
-        try {
-            const cleanSender = senderID
-                .replace("@lid", "")
-                .split(":")[0]
-                .split("@")[0];
-
-            if (
-                global.client.config.private &&
-                !this.admins.includes(cleanSender) &&
-                !(global.client.config.whitelist?.ids || []).includes(cleanSender) &&
-                args.startsWith(this.prefix)
-            ) {
-                return message.send(
-                    `❌ | Only admins and whitelisted users can use the bot!`
-                );
-            }
-
-            if (!args.startsWith(this.prefix)) return;
-
-            const [commandName, ...commandArgs] = args
-                .slice(this.prefix.length)
-                .trim()
-                .split(" ");
-            
-            const lowCaseCommand = commandName.toLowerCase();
-
-            if (
-                (await db.isUserBanned(senderID)) &&
-                !this.admins.includes(cleanSender) &&
-                !event.key.fromMe
-            )
-                return;
-
-            if (
-                (await db.isGroupBanned(threadID)) &&
-                !this.admins.includes(cleanSender) &&
-                !event.key.fromMe &&
-                lowCaseCommand !== "on"
-            ) {
-                return message.send("❌ | This group is banned");
-            }
-
-            const cmd =
-                global.client.commands.get(lowCaseCommand) ||
-                global.client.aliases.get(lowCaseCommand);
-
-            if (!cmd) {
-                await this.sock.sendMessage(threadID, {
-                    text: `❌ | Command '${commandName}' does not exist.`
-                });
-                return;
-            }
-
-            await commandHander({
-                sock: this.sock,
-                event,
-                threadID,
-                senderID,
-                args: commandArgs,
-                log: this.log,
-                commandName,
-                font: this.font,
-                message,
-                bot,
-                proto: this.proto,
-                dataCache,
-                saveTable,
-                getTable,
-                getUserData,
-                getGroupData,
-                setgroupBanned,
-                setuserBanned,
-                admins: this.admins,
-                prefix: this.prefix
-            });
-        } catch (error) {
-            console.log(error);
-        }
-    }
-
-    async helperFunc({
-        threadID,
-        senderID,
-        message,
-        args,
-        bot,
-        event,
-        isMentioned
-    }) {
-        try {
-            const cleanSender = senderID
-                .replace("@lid", "")
-                .split(":")[0]
-                .split("@")[0];
-            if (
-                global.client.config.private &&
-                !this.admins.includes(cleanSender)
-            )
-                return;
-            if (
-                (await db.isUserBanned(senderID)) &&
-                !this.admins.includes(cleanSender)
-            )
-                return;
-
-            const tasks = [
-                handleDatabase({ threadID, senderID, sock: this.sock, event }),
-                handleOnReply({
-                    sock: this.sock,
-                    event,
-                    threadID,
-                    senderID,
-                    proto: this.proto,
-                    font: this.font,
-                    bot,
-                    message,
-                    args,
-                    dataCache,
-                    saveTable,
-                    getTable,
-                    getUserData,
-                    getGroupData,
-                    setuserBanned,
-                    setgroupBanned,
-                    admins: this.admins
-                }),
-                handleOnReaction({
-                    sock: this.sock,
-                    event,
-                    threadID,
-                    senderID,
-                    proto: this.proto,
-                    font: this.font,
-                    bot,
-                    message,
-                    dataCache,
-                    saveTable,
-                    getTable,
-                    getUserData,
-                    getGroupData,
-                    admins: this.admins
-                }),
-                handleOnChat({
-                    sock: this.sock,
-                    event,
-                    threadID,
-                    senderID,
-                    proto: this.proto,
-                    font: this.font,
-                    bot,
-                    message,
-                    args,
-                    dataCache,
-                    saveTable,
-                    getTable,
-                    getUserData,
-                    getGroupData,
-                    setuserBanned,
-                    setgroupBanned,
-                    admins: this.admins
-                })
-            ];
-
-            if (isMentioned) {
-                tasks.push(
-                    handleOnMention({
-                        sock: this.sock,
-                        event,
-                        threadID,
-                        senderID,
-                        proto: this.proto,
-                        font: this.font,
-                        bot,
-                        message,
-                        args,
-                        dataCache,
-                        saveTable,
-                        getTable,
-                        getUserData,
-                        getGroupData,
-                        setuserBanned,
-                        setgroupBanned,
-                        admins: this.admins
-                    })
-                );
-            }
-
-            await Promise.all(tasks);
-        } catch (error) {
-            console.log(error);
-        }
-    }
-
-    async handleMessage(event) {
-        try {
-            const threadID = event.key.remoteJid;
-            const myId = this.sock.user.id.split(":")[0] + "@s.whatsapp.net";
-            const myLid = this.sock.user.lid.split(":")[0] + "@lid";
-            const myNumber = this.sock.user.id.split(":")[0];
-
-            let senderID =
-                event.key.participant || threadID.split("@")[0] + "@lid";
-            const msg = event.message;
-            if (!msg) return;
-
-            const existing = global.client.replies.get(event.key.id) || {};
-            global.client.replies.set(event.key.id, {
-                ...existing,
-                owner: myNumber
-            });
-
-            const ex = global.client.reactions.get(event.key.id) || {};
-            global.client.reactions.set(event.key.id, {
-                ...ex,
-                owner: myNumber
-            });
-
-            const mentions =
-                msg.extendedTextMessage?.contextInfo?.mentionedJid || null;
-                console.log(`mentions: ${mentions}`)
-            const isMentioned = mentions !== null ? mentions == myLid : false;
-            console.log(`ismentioned host: ${isMentioned}`)
-
-            const args =
-                msg.conversation ||
-                msg.extendedTextMessage?.text ||
-                msg.imageMessage?.caption ||
-                msg.videoMessage?.caption ||
-                "";
-
-            if (
-                global.client.config.whitelist.status &&
-                !global.client.config.whitelist.ids.includes(
-                    senderID.split("@")[0]
-                )
-            )
-                return;
-
-            const message = {
-                send: async form =>
-                    await this.sock.sendMessage(threadID, { text: form }),
-                reply: async form =>
-                    await this.sock.sendMessage(
-                        threadID,
-                        { text: form },
-                        { quoted: event }
-                    ),
-                edit: async (form, data) =>
-                    await this.sock.sendMessage(threadID, {
-                        text: form,
-                        edit: data.key
-                    }),
-                react: async (emoji, data) =>
-                    await this.sock.sendMessage(threadID, {
-                        react: { text: emoji, key: data.key }
-                    }),
-                unsend: async data =>
-                    await this.sock.sendMessage(threadID, { delete: data.key })
-            };
-
-            const bot = {
-                user: (id, action) => this.sock.updateBlockStatus(id, action),
-                leave: id => this.sock.groupLeave(id)
-            };
-
-            await Promise.all([
-                this.mainFunc({
-                    senderID,
-                    threadID,
-                    event,
-                    message,
-                    args,
-                    bot
-                }),
-                this.helperFunc({
-                    threadID,
-                    senderID,
-                    message,
-                    args,
-                    bot,
-                    event,
-                    isMentioned
-                })
-            ]);
-        } catch (e) {
-            console.log(e);
-        }
-    }
+import { handleDatabase, setgroupBanned, setuserBanned } from "./handleDatabase.js";
+import db, { getGroupData, getTable, getUserData, saveTable, dataCache } from "../utils/data.js";
+import { authorize, isAccountAdmin, normalizeId, senderIds } from "../utils/access.js";
+export default async function messageHandler({ font, sock, event, log, proto }) {
+ const threadID = event.key.remoteJid;
+ if (!threadID || threadID === "status@broadcast") return;
+ const msg = event.message?.ephemeralMessage?.message || event.message?.viewOnceMessage?.message || event.message;
+ if (!msg) return;
+ const text = msg.conversation || msg.extendedTextMessage?.text || msg.imageMessage?.caption || msg.videoMessage?.caption || "";
+ // Only an explicit ! message can activate commands or interactive replies.
+ if (!text.startsWith("!")) return;
+ const input = text.slice(1).trim();
+ if (!input) return;
+ const myNumber = normalizeId(sock.user.id);
+ const senderID = event.key.fromMe ? (sock.user.lid ? normalizeId(sock.user.lid) + "@lid" : myNumber + "@s.whatsapp.net") : (event.key.participant || threadID);
+ const account = global.client.accountSettings[myNumber] || {};
+ const admins = myNumber === global.client.mainNumber ? global.client.config.admins : (account.admins || []);
+ const message = {
+  send: form => sock.sendMessage(threadID, { text: form }),
+  reply: form => sock.sendMessage(threadID, { text: form }, { quoted: event }),
+  edit: (form, data) => sock.sendMessage(threadID, { text: form, edit: data.key }),
+  react: (emoji, data) => sock.sendMessage(threadID, { react: { text: emoji, key: data.key } }),
+  unsend: data => sock.sendMessage(threadID, { delete: data.key })
+ };
+ const context = { sock, event: { ...event, message: msg }, threadID, senderID, message, font, proto, admins,
+  prefix: "!", log, dataCache, saveTable, getTable, getUserData, getGroupData, setgroupBanned, setuserBanned,
+  bot: { user: (id, action) => sock.updateBlockStatus(id, action), leave: id => sock.groupLeave(id) } };
+ try {
+  const admin = isAccountAdmin(context);
+  if (global.client.config.private && !admin) return;
+  if (global.client.config.whitelist.status && !admin &&
+   !global.client.config.whitelist.ids.some(id => senderIds(context).has(normalizeId(id)))) return;
+  if (await db.isUserBanned(senderID) && !admin) return;
+  const [name, ...args] = input.split(/\s+/), commandName = name.toLowerCase();
+  if (await db.isGroupBanned(threadID) && !admin && commandName !== "on") return;
+  const stanzaId = msg.extendedTextMessage?.contextInfo?.stanzaId;
+  const pending = stanzaId && global.client.replies.get(stanzaId);
+  if (pending?.commandName) {
+   if (global.client.pausedAccounts.has(myNumber) && pending.commandName !== "manager") return;
+   const command = global.client.commands.get(pending.commandName.toLowerCase());
+   if (!command || !await authorize(command, context)) return;
+   if (pending.owner && pending.owner !== myNumber) return;
+   if (pending.author && !senderIds(context).has(normalizeId(pending.author))) return;
+   if (pending.senderID && !senderIds(context).has(normalizeId(pending.senderID))) return;
+   await handleOnReply({ ...context, args: input });
+   return;
+  }
+  if (global.client.pausedAccounts.has(myNumber) && !["manager", "mng", "acc"].includes(commandName)) return;
+  await handleDatabase(context);
+  const command = global.client.commands.get(commandName) || global.client.aliases.get(commandName);
+  if (!command) return message.reply("Unknown command. Send !help for Josh System commands.");
+  await commandHandler({ ...context, commandName, args });
+  await handleOnChat({ ...context, args: text });
+ } catch (error) {
+  log.error(`Command failed: ${error.message}`);
+  await message.reply("Josh System could not complete that command. Check the server logs.");
+ }
 }
-
-export default async ({ font, sock, event, log, proto }) => {
-    const messageHandler = new MessageHandler({ font, sock, log, proto });
-    await messageHandler.handleMessage(event);
-};

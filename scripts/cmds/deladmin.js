@@ -3,14 +3,14 @@ import fs from "fs-extra";
 export default {
     config: {
         name: "deladmin",
-        description: "Remove a user from the Super Admin list.",
+        description: "Remove a user from the Bot Admin list.",
         usage: "deladmin <@user or reply>",
         category: "owner",
         role: 3
     },
     async onRun({ sock, event, message, args }) {
         try {
-            const configPath = new URL("../../config.json", import.meta.url);
+            const configPath = new URL("../../cache/config.json", import.meta.url);
             const config = await fs.readJson(configPath);
             const threadID = event.key.remoteJid;
 
@@ -35,7 +35,7 @@ export default {
 
             config.admins = config.admins.filter(id => id !== pureId);
             await fs.writeJson(configPath, config, { spaces: 2 });
-            
+
             if (global.client?.config) {
                 global.client.config.admins = config.admins;
             }
@@ -43,7 +43,7 @@ export default {
             return await sock.sendMessage(
                 threadID,
                 {
-                    text: `✅ @${pureId} has successfully been removed from the Super Admin list.`,
+                    text: `✅ @${pureId} has successfully been removed from the Bot Admin list.`,
                     mentions: [pureId + "@s.whatsapp.net", pureId + "@lid"]
                 },
                 { quoted: event }

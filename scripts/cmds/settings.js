@@ -7,11 +7,11 @@ export default {
         usage: "settings <prefix/whitelist/adminonly> <args>",
         category: "owner",
         cooldown: 5,
-        role: 1
+        role: 3
     },
     onRun: async function ({ sock, event, message, args, font, senderID }) {
         try {
-            const configPath = new URL("../../config.json", import.meta.url);
+            const configPath = new URL("../../cache/config.json", import.meta.url);
             const action = args[0]?.toLowerCase();
             const config = await fs.readJson(configPath);
             const threadID = event.key.remoteJid;
@@ -19,16 +19,7 @@ export default {
             const cleanId = id => id.split("@")[0].replace("+", "");
             const toLid = id => `${cleanId(id)}@lid`;
 
-            if (action === "prefix") {
-                const newPrefix = args[1];
-                if (!newPrefix)
-                    return message.reply("Please provide a prefix.");
-                config.PREFIX = newPrefix;
-                await fs.writeJson(configPath, config, { spaces: 2 });
-                if (global.client?.config)
-                    global.client.config.PREFIX = newPrefix;
-                return message.reply(`✅ Prefix changed to: *${newPrefix}*`);
-            }
+            if (action === "prefix") return message.reply("Josh System always uses !. The prefix cannot be changed.");
 
             if (action === "adminonly") {
                 const status = args[1]?.toLowerCase();

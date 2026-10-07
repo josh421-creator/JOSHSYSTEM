@@ -12,7 +12,7 @@ export default {
     description: 'Search and download audio from YouTube Music as Document',
     role: 0,
     category: "media",
-    author: "lance",
+    maintainer: "Josh",
     usage: "!play <search query>"
   },
 
@@ -35,7 +35,7 @@ export default {
 
       const audioInfo = data.media.find(m => m.quality === '128kbps') || data.media[data.media.length - 1];
       const audioUrl = audioInfo.url;
-      
+
       const cleanTitle = data.title.replace(/\s*\(.*?\)\s*/g, '').replace(/\s*\[.*?\]\s*/g, '').trim();
       const channel = data.channel;
       const thumbnail = data.thumbnail;

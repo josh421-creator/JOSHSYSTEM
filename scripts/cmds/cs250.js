@@ -3,7 +3,7 @@ export default {
         name: "cs250",
         description: "Start a C++ (CS 250) quiz directly.",
         category: "games",
-        usage: "*cs250"
+        usage: "!cs250"
     },
 
     onRun: async function (context) {

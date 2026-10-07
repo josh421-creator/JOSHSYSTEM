@@ -4,7 +4,7 @@ export default {
     description: 'Start or bid in an auction',
     role: 0,
     category: "economy",
-    author: "lance",
+    maintainer: "Josh",
     usage: "!auction [start <item> <min_bid> | bid <amount> | end]"
   },
 
@@ -18,7 +18,7 @@ export default {
 
       if (subCommand === 'start') {
         if (auctionData.data.active) return message.reply("An auction is already running!");
-        
+
         const item = args[1];
         const minBid = parseInt(args[2]);
 
@@ -34,14 +34,14 @@ export default {
         };
 
         await saveTable("userData", [auctionData]);
-        return sock.sendMessage(threadID, { 
-          text: `📢 *AUCTION STARTED*\n\n📦 *Item:* ${item}\n💰 *Starting Bid:* ${minBid.toLocaleString()} pts\n\n_Use !auction bid <amount> to participate!_` 
+        return sock.sendMessage(threadID, {
+          text: `📢 *AUCTION STARTED*\n\n📦 *Item:* ${item}\n💰 *Starting Bid:* ${minBid.toLocaleString()} pts\n\n_Use !auction bid <amount> to participate!_`
         }, { quoted: event });
       }
 
       if (subCommand === 'bid') {
         if (!auctionData.data.active) return message.reply("No active auction.");
-        
+
         const bidAmount = parseInt(args[1]);
         if (isNaN(bidAmount) || bidAmount <= auctionData.data.currentBid) {
           return message.reply(`Bid must be higher than ${auctionData.data.currentBid.toLocaleString()} pts.`);
@@ -55,8 +55,8 @@ export default {
 
         await saveTable("userData", [auctionData]);
         await message.react("🔨", event);
-        return sock.sendMessage(threadID, { 
-          text: `📈 *New Highest Bid!*\n👤 *Bidder:* ${auctionData.data.highestBidderName}\n💰 *Amount:* ${bidAmount.toLocaleString()} pts` 
+        return sock.sendMessage(threadID, {
+          text: `📈 *New Highest Bid!*\n👤 *Bidder:* ${auctionData.data.highestBidderName}\n💰 *Amount:* ${bidAmount.toLocaleString()} pts`
         });
       }
 
@@ -83,15 +83,15 @@ export default {
 
         await saveTable("userData", [winner, auctionData]);
         await message.react("🎊", event);
-        return sock.sendMessage(threadID, { 
-          text: `🏁 *AUCTION CLOSED*\n\n📦 *Item:* ${item}\n🥳 *Winner:* ${winner.name || winnerID}\n💰 *Final Price:* ${finalPrice.toLocaleString()} pts\n\n_The item has been added to the winners inventory!_` 
+        return sock.sendMessage(threadID, {
+          text: `🏁 *AUCTION CLOSED*\n\n📦 *Item:* ${item}\n🥳 *Winner:* ${winner.name || winnerID}\n💰 *Final Price:* ${finalPrice.toLocaleString()} pts\n\n_The item has been added to the winners inventory!_`
         });
       }
 
       if (!subCommand) {
         if (!auctionData.data.active) return message.reply("There is no active auction. Use !auction start <item> <price>");
-        return sock.sendMessage(threadID, { 
-          text: `🔨 *CURRENT AUCTION*\n\n📦 *Item:* ${auctionData.data.item}\n💰 *Current Bid:* ${auctionData.data.currentBid.toLocaleString()} pts\n👤 *Highest Bidder:* ${auctionData.data.highestBidderName}` 
+        return sock.sendMessage(threadID, {
+          text: `🔨 *CURRENT AUCTION*\n\n📦 *Item:* ${auctionData.data.item}\n💰 *Current Bid:* ${auctionData.data.currentBid.toLocaleString()} pts\n👤 *Highest Bidder:* ${auctionData.data.highestBidderName}`
         });
       }
 

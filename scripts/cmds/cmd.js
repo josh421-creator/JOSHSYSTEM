@@ -4,9 +4,7 @@ import axios from "axios";
 import { PasteClient } from "pastebin-api";
 import { fileURLToPath, pathToFileURL } from "url";
 
-const client = new PasteClient(
-    global.client.config.keys.pastebin || process.env.PASTEBIN_KEY
-);
+const client = new PasteClient(global.client.config.keys.pastebin || "not-configured");
 
 const cmdsPath = path.join(process.cwd(), "scripts", "cmds");
 
@@ -107,10 +105,10 @@ export default {
                             ) {
                                 fs.writeFileSync(
                                     new URL(
-                                        "./../../config.json",
+                                        "./../../cache/config.json",
                                         import.meta.url
                                     ),
-                                    JSON.stringify(global.client.config),
+                                    JSON.stringify(Object.fromEntries(["private", "admins", "whitelist", "unloadedCmds"].map(key => [key, global.client.config[key]]))),
                                     "utf8",
                                     err => {
                                         if (err) {
@@ -174,10 +172,10 @@ export default {
                                 );
                                 fs.writeFileSync(
                                     new URL(
-                                        "./../../config.json",
+                                        "./../../cache/config.json",
                                         import.meta.url
                                     ),
-                                    JSON.stringify(global.client.config),
+                                    JSON.stringify(Object.fromEntries(["private", "admins", "whitelist", "unloadedCmds"].map(key => [key, global.client.config[key]]))),
                                     "utf8",
                                     err => {
                                         if (err) {

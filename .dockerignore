@@ -1,0 +1,10 @@
+.git
+node_modules
+.env
+.env.*
+!.env.example
+cache/**
+utils/data/**
+scripts/cmds/cache/**
+scripts/cmds/tmp/**
+*.zip

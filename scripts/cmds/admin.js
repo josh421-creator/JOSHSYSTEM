@@ -6,7 +6,7 @@ export default {
   config: {
     name: "admin",
     description: "Add, remove, or list bot admins",
-    usage: ".admin add <@user>\n.admin remove <@user>\n.admin list",
+    usage: "!admin add <@user>\n!admin remove <@user>\n!admin list",
     role: 3,
     category: "admin"
   },
@@ -21,7 +21,7 @@ export default {
     const saveConfig = () => {
       const __filename = fileURLToPath(import.meta.url);
       const __dirname = path.dirname(__filename);
-      const configPath = path.join(__dirname, "../../config.json");
+      const configPath = path.join(__dirname, "../../cache/config.json");
       try {
         const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
         config.admins = global.client.config.admins;
@@ -52,7 +52,7 @@ export default {
       if (global.client.config.admins.includes(id)) return message.reply("User is already an admin.");
       global.client.config.admins.push(id);
       saveConfig();
-      await message.reply("User added as super admin.");
+      await message.reply("User added as bot admin.");
     } else if (subcmd === "remove") {
       const target = resolveTargetJid();
       if (!target) return message.reply("Mention a user, reply to their message, or provide a phone id to remove from admins.");
@@ -60,18 +60,18 @@ export default {
       if (!global.client.config.admins.includes(id)) return message.reply("User is not an admin.");
       global.client.config.admins = global.client.config.admins.filter(a => a !== id);
       saveConfig();
-      await message.reply("User removed from super admins.");
+      await message.reply("User removed from bot admins.");
     } else if (subcmd === "list") {
-      if (!global.client.config.admins || global.client.config.admins.length === 0) return message.reply("No super admins set.");
+      if (!global.client.config.admins || global.client.config.admins.length === 0) return message.reply("No bot admins set.");
       let adminList = [];
       for (const id of global.client.config.admins) {
         const userData = await getUserData(`${id}@lid`);
         const name = userData && userData.name ? userData.name : id;
         adminList.push(`• ${name}`);
       }
-      await message.reply(`super Admins:\n${adminList.join("\n")}`);
+      await message.reply(`Bot admins:\n${adminList.join("\n")}`);
     } else {
-      await message.reply("Usage:\n.admins add <@user>\n.admins remove <@user>\n.admins list");
+      await message.reply("Usage:\n!admin add <@user>\n!admin remove <@user>\n!admin list");
     }
   },
 };

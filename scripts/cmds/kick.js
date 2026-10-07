@@ -1,7 +1,7 @@
 export default {
   config: {
     name: "kick",
-    author: "lance",
+    maintainer: "Josh",
     version: "1.0",
     aliase: ["remove"],
     description: "Kick someone from the group by replying to their message.",

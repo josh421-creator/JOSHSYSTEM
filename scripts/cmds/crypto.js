@@ -6,7 +6,7 @@ export default {
         description: 'Check cryptocurrency prices',
         role: 0,
         category: 'economy',
-        author: 'lance',
+        maintainer: "Josh",
         usage: '!crypto [coin-name]'
     },
 
@@ -15,7 +15,7 @@ export default {
 
         try {
             const res = await axios.get(`https://api.coingecko.com/api/v3/simple/price?ids=${coin}&vs_currencies=usd&include_24hr_change=true`);
-            
+
             if (!res.data[coin]) return message.reply('Coin not found.');
 
             const price = res.data[coin].usd;

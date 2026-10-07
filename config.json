@@ -1,34 +1,18 @@
 {
   "private": false,
   "number": "",
-  "admins": [
-    "174264556720272",
-    "233320575172861",
-    "260768632190"
-  ],
-  "PREFIX": "*",
-  "SESSION_ID": "",
-  "usenv": false,
+  "admins": [],
+  "PREFIX": "!",
   "PORT": 7030,
   "autoload": true,
   "keys": {
     "pastebin": "",
     "IMGBB": ""
   },
-  "unloadedCmds": [
-    "credits to lance"
-  ],
-  "botname": "sypher",
+  "unloadedCmds": [],
+  "botname": "Josh System",
   "whitelist": {
-    "ids": [
-      "174264556720272",
-      "244882358673658",
-      "233320575172861",
-      "260768632190",
-      "82807607017646",
-      "197019008249866",
-      "58454907572359"
-    ],
+    "ids": [],
     "status": false
   }
 }

@@ -39,24 +39,24 @@ const startMonitoring = (sock, font) => {
                     const res = await axios.get(site.url, {
                         timeout: 15000,
                         headers: { "User-Agent": "UptimeBot/1.0" },
-                        validateStatus: () => true 
+                        validateStatus: () => true
                     });
 
                     const latency = Date.now() - start;
                     const status = res.status;
-                    
+
                     if (isOnline(status)) {
                         site.successChecks = (site.successChecks || 0) + 1;
-                        
+
                         // Only notify if it was previously DOWN (0)
                         if (site.lastStatus === 0) {
                             site.lastStatus = 1;
                             hasChanges = true;
-                            
+
                             let statusText = `${status} OK`;
                             if (status === 429) statusText = "429 (Rate Limited)";
                             if (status === 403) statusText = "403 (Forbidden)";
-                            
+
                             await sock.sendMessage(site.threadID, {
                                 text: `✅ *${font.bold("MONITOR UP")}*\n\n` +
                                       `🔗 URL: ${site.url}\n` +
@@ -111,7 +111,7 @@ export default {
         description: "Monitor websites (Supports 200, 429, 403, 3xx).",
         role: 0,
         category: "utility",
-        author: "lance",
+        maintainer: "Josh",
         usage: "uptime [add/check/remove/list]"
     },
 
@@ -142,18 +142,18 @@ export default {
             try {
                 const res = await axios.get(input, { timeout: 20000, validateStatus: () => true });
                 const latency = Date.now() - start;
-                
+
                 let statusEmoji = isOnline(res.status) ? "✅" : "❌";
                 let statusMsg = `${res.status} ${res.statusText}`;
-                
+
                 if (res.status === 429) statusMsg = "429 Too Many Requests (Online)";
                 if (res.status === 403) statusMsg = "403 Forbidden (Online)";
 
-                await sock.sendMessage(threadID, { 
+                await sock.sendMessage(threadID, {
                     text: `🖥️ *${font.bold("CHECK RESULT")}*\n\n` +
                           `🔗 *URL:* ${input}\n` +
                           `📊 *Status:* ${statusMsg} ${statusEmoji}\n` +
-                          `⚡ *Latency:* ${latency}ms` 
+                          `⚡ *Latency:* ${latency}ms`
                 }, { quoted: event });
 
             } catch (e) {
@@ -162,7 +162,7 @@ export default {
 
         } else if (action === "add") {
             if (!input) return message.reply("Provide a URL.");
-            
+
             // Initial check to ensure URL is valid/reachable
             try {
                 await axios.get(input, { timeout: 15000, validateStatus: () => true });
@@ -185,7 +185,7 @@ export default {
         } else if (action === "list") {
             const list = data.filter(s => s.threadID === threadID);
             if (!list.length) return message.reply("No active monitors.");
-            
+
             let msg = `📊 *${font.bold("UPTIME DASHBOARD")}*\n\n`;
             list.forEach((s, i) => {
                 const uptime = s.totalChecks ? ((s.successChecks / s.totalChecks) * 100).toFixed(1) : "0.0";

@@ -4,7 +4,7 @@ export default {
     description: 'Gift an item from your inventory to someone',
     role: 0,
     category: "economy",
-    author: "lance",
+    maintainer: "Josh",
     usage: "!gift (reply to user)"
   },
 
@@ -20,14 +20,14 @@ export default {
       if (inventory.length === 0) return message.reply("You don't have any items to gift.");
 
       // Gift the last item for simplicity, or we could add args for selection
-      const itemToGift = inventory.pop(); 
-      
+      const itemToGift = inventory.pop();
+
       target.data.inventory = target.data.inventory || [];
       target.data.inventory.push(itemToGift);
 
       await saveTable("userData", [user, target]);
-      await sock.sendMessage(threadID, { 
-        text: `🎁 You gifted a *${itemToGift.replace('_', ' ')}* to ${target.name || 'them'}!` 
+      await sock.sendMessage(threadID, {
+        text: `🎁 You gifted a *${itemToGift.replace('_', ' ')}* to ${target.name || 'them'}!`
       }, { quoted: event });
 
     } catch (error) {

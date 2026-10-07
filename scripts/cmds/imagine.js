@@ -2,7 +2,7 @@ import axios from "axios";
 export default {
   config: {
     name: "imagine",
-    author: "lance",
+    maintainer: "Josh",
     version: "1.0",
     description: "Generate images from text prompt and send all images",
     usage: "imagine prompt",

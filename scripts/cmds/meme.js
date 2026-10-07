@@ -6,7 +6,7 @@ export default {
         description: 'Get a random meme from Reddit',
         role: 0,
         category: 'fun',
-        author: 'lance',
+        maintainer: "Josh",
         usage: '!meme'
     },
 
@@ -17,9 +17,9 @@ export default {
 
             const caption = `🖼️ *${font.bold(title)}*\n\n*Subreddit:* r/${subreddit}\n*Link:* ${postLink}`;
 
-            await sock.sendMessage(threadID, { 
-                image: { url: url }, 
-                caption: caption 
+            await sock.sendMessage(threadID, {
+                image: { url: url },
+                caption: caption
             }, { quoted: event });
 
         } catch (error) {

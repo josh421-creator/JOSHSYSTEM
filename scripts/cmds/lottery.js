@@ -4,7 +4,7 @@ export default {
     description: 'Buy a lottery ticket for 500 points',
     role: 0,
     category: "economy",
-    author: "lance",
+    maintainer: "Josh",
     usage: "!lottery [buy/info/draw]"
   },
 
@@ -14,16 +14,16 @@ export default {
 
     try {
       const user = await getUserData(senderID);
-      const lottoData = await getUserData(systemID); 
-      
+      const lottoData = await getUserData(systemID);
+
       lottoData.data.pool = lottoData.data.pool || [];
       const subCommand = args[0]?.toLowerCase();
 
       if (!subCommand || subCommand === 'info') {
         const totalPot = lottoData.data.pool.length * ticketPrice;
         const userTickets = lottoData.data.pool.filter(id => id === senderID).length;
-        return sock.sendMessage(threadID, { 
-          text: `🎟️ *LOTTERY INFO* 🎟️\n\n💰 *Total Pot:* ${totalPot.toLocaleString()} pts\n👥 *Total Tickets:* ${lottoData.data.pool.length}\n🎫 *Your Tickets:* ${userTickets}\n\n_Use !lottery buy to enter!_` 
+        return sock.sendMessage(threadID, {
+          text: `🎟️ *LOTTERY INFO* 🎟️\n\n💰 *Total Pot:* ${totalPot.toLocaleString()} pts\n👥 *Total Tickets:* ${lottoData.data.pool.length}\n🎫 *Your Tickets:* ${userTickets}\n\n_Use !lottery buy to enter!_`
         }, { quoted: event });
       }
 
@@ -52,8 +52,8 @@ export default {
 
         await saveTable("userData", [winner, lottoData]);
         await message.react("🎊", event);
-        return sock.sendMessage(threadID, { 
-          text: `🎉 *LOTTERY DRAW RESULTS* 🎉\n\n🥳 *Winner:* ${winnerName}\n💰 *Prize Won:* ${prize.toLocaleString()} pts\n\nThe pot is now empty. Start buying for the next round!` 
+        return sock.sendMessage(threadID, {
+          text: `🎉 *LOTTERY DRAW RESULTS* 🎉\n\n🥳 *Winner:* ${winnerName}\n💰 *Prize Won:* ${prize.toLocaleString()} pts\n\nThe pot is now empty. Start buying for the next round!`
         });
       }
 

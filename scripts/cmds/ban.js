@@ -4,7 +4,7 @@ export default {
     description: 'Ban a user from using the bot',
     role: 1,
     category: "admin",
-    author: "lance",
+    maintainer: "Josh",
     usage: "!ban (reply to user)"
   },
 

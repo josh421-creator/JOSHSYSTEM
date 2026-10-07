@@ -4,7 +4,7 @@ export default {
     description: 'View and buy items from the shop',
     role: 0,
     category: "economy",
-    author: "lance",
+    maintainer: "Josh",
     usage: "!shop [item_number]"
   },
 

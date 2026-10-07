@@ -31,7 +31,7 @@ export default {
             "Listen to the audio and spell the word correctly to win credits!",
         role: 0,
         category: "games",
-        author: "lance",
+        maintainer: "Josh",
         usage: "!spellingbee"
     },
 

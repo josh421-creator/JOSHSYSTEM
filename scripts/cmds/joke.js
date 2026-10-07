@@ -6,7 +6,7 @@ export default {
         description: 'Get a random joke',
         role: 0,
         category: 'fun',
-        author: 'lance',
+        maintainer: "Josh",
         usage: '!joke'
     },
 

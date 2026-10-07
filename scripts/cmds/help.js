@@ -1,5 +1,5 @@
 import moment from "moment";
-import fetch from "node-fetch";
+
 
 export default {
   config: {
@@ -9,7 +9,7 @@ export default {
     description: "Get a list of all commands or info about a specific command",
     usage: "help [command]",
     cooldown: 3,
-    author: "raphael | compatibility by lance"
+    maintainer: "Josh"
   },
   async onRun({ sock, event, args, threadID, senderID }) {
     const config = global.client.config;
@@ -79,7 +79,7 @@ export default {
       helpMessage += `\n╭──⦿【 ${emoji} ${category.toUpperCase()} 】\n`;
       const commandsInRow = [];
       commands.forEach((cmd) => {
-        commandsInRow.push(`✧${cmd.config.name}`);
+        commandsInRow.push(`!${cmd.config.name}`);
       });
 
       for (let i = 0; i < commandsInRow.length; i += 6) {
@@ -94,43 +94,14 @@ export default {
     helpMessage += `│ 𝗧𝗼𝘁𝗮𝗹 𝗰𝗺𝗱𝘀:「${totalCommands}」\n`;
     helpMessage += `│ 𝗧𝘆𝗽𝗲: [ ${prefix}help <cmd> ]\n`;
     helpMessage += `│ 𝘁𝗼 𝗹𝗲𝗮𝗿𝗻 𝘁𝗵𝗲 𝘂𝘀𝗮𝗴𝗲.\n`;
-    helpMessage += `│ 𝗧𝘆𝗽𝗲: [ ${prefix}support ] to join\n`;
-    helpMessage += `│ Support Group\n`;
+
+
     helpMessage += `╰─────────────⦿\n`;
     helpMessage += `╭─────────────⦿\n`;
     helpMessage += `│💫 | [ ${config.botname} 🍀 ]\n`;
     helpMessage += `╰────────────⦿`;
 
-    try {
-      const apiResponse = await fetch("https://api.waifu.pics/sfw/waifu", {
-        timeout: 5000,
-      });
-      if (!apiResponse.ok)
-        throw new Error(`API returned status ${apiResponse.status}`);
-
-      const apiData = await apiResponse.json();
-      const imgUrl = apiData.url;
-
-      await sock.sendMessage(
-        threadID,
-        {
-          image: { url: imgUrl },
-          caption: helpMessage,
-          mentions: [senderID],
-        },
-        { quoted: event },
-      );
-    } catch (error) {
-      console.error("Help command image fetch error:", error);
-      await sock.sendMessage(
-        threadID,
-        {
-          text: helpMessage,
-          mentions: [senderID],
-        },
-        { quoted: event },
-      );
-    }
+    await sock.sendMessage(threadID, { text: helpMessage, mentions: [senderID] }, { quoted: event });
   },
 
   async showCommandDetails({
@@ -164,11 +135,11 @@ export default {
     let info = `╭──⦿【 📋 COMMAND DETAILS 】\n`;
     info += `│ 🏷️ 𝗡𝗮𝗺𝗲: ${cmdConfig.name}\n`;
     info += `│ 🔄 𝗔𝗹𝗶𝗮𝘀𝗲𝘀: ${aliases.length ? aliases.join(", ") : "None"}\n`;
-    info += `│ 📖 𝗨𝘀𝗮𝗴𝗲: ${prefix}${cmdConfig.usage || cmdConfig.name}\n`;
+    info += `│ 📖 𝗨𝘀𝗮𝗴𝗲: ${prefix}${(cmdConfig.usage || cmdConfig.name).replace(/^[!*.]/, "")}\n`;
     info += `│ 📝 𝗗𝗲𝘀𝗰𝗿𝗶𝗽𝘁𝗶𝗼𝗻: ${cmdConfig.description || "No description provided"}\n`;
     info += `│ 📂 𝗖𝗮𝘁𝗲𝗴𝗼𝗿𝘆: ${cmdConfig.category || "Uncategorized"}\n`;
     info += `│ ⏱️ 𝗖𝗼𝗼𝗹𝗱𝗼𝘄𝗻: ${cmdConfig.cooldown || 0}s\n`;
-    info += `│ 👑 𝗢𝘄𝗻𝗲𝗿 𝗢𝗻𝗹𝘆: ${cmdConfig.role === 1 ? "Yes" : "No"}\n`;
+    info += `│ 👑 𝗢𝘄𝗻𝗲𝗿 𝗢𝗻𝗹𝘆: ${cmdConfig.role === 3 ? "Yes" : "No"}\n`;
     info += `╰────────⦿\n`;
     info += `╭─────────────⦿\n`;
     info += `│💫 | [ ${config.botname} 🍀 ] - Command Analysis\n`;

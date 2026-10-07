@@ -6,7 +6,7 @@ export default {
         description: 'Get a joke from specific categories',
         role: 0,
         category: 'fun',
-        author: 'lance',
+        maintainer: "Josh",
         usage: '!funjoke [programming/misc/dark/pun]'
     },
 

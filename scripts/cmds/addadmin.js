@@ -3,14 +3,14 @@ import fs from "fs-extra";
 export default {
     config: {
         name: "addadmin",
-        description: "Add a user to the Super Admin list.",
+        description: "Add a user to the Bot Admin list.",
         usage: "addadmin <@user or reply>",
         category: "owner",
         role: 3
     },
     async onRun({ sock, event, message, args }) {
         try {
-            const configPath = new URL("../../config.json", import.meta.url);
+            const configPath = new URL("../../cache/config.json", import.meta.url);
             const config = await fs.readJson(configPath);
             const threadID = event.key.remoteJid;
 
@@ -30,12 +30,12 @@ export default {
             const pureId = targetRaw.replace("@lid", "").split(":")[0].split("@")[0];
 
             if (config.admins.includes(pureId)) {
-                return message.reply("❌ This user is already a Super Admin.");
+                return message.reply("❌ This user is already a Bot Admin.");
             }
 
             config.admins.push(pureId);
             await fs.writeJson(configPath, config, { spaces: 2 });
-            
+
             if (global.client?.config) {
                 global.client.config.admins = config.admins;
             }
@@ -43,7 +43,7 @@ export default {
             return await sock.sendMessage(
                 threadID,
                 {
-                    text: `✅ @${pureId} has been successfully granted Super Admin privileges! They can now use cmd, eval, block, and broadcast commands.`,
+                    text: `✅ @${pureId} has been successfully granted Bot Admin privileges! They can now use bot-admin commands. Owner commands remain restricted to the owner.`,
                     mentions: [pureId + "@s.whatsapp.net", pureId + "@lid"]
                 },
                 { quoted: event }

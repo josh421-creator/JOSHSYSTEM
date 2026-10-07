@@ -1,77 +1,55 @@
-# JOSHSYSTEM
+# Josh System
 
-JOSHSYSTEM is a modular WhatsApp automation bot built with Node.js and Baileys. It includes command handling, event handling, multi-session support, SQLite-backed data utilities, and an Express health/pairing server.
+Josh's modular WhatsApp bot: games, quizzes, media tools, economy commands and group management. Maintained by **Josh / josh421-creator**.
 
-## Requirements
+Every command and interactive answer starts with **!**. Examples: `!help`, `!balance`, `!quiz`, `!chess`. Ordinary messages, mentions and emoji reactions do not activate commands. Reply to game/menu messages with `!1`, `!A`, `!e2 e4` or `!flag a1` as appropriate.
 
-- Node.js 18 or newer
-- npm
-- A WhatsApp account for pairing
+## Connect locally
 
-## Installation
+Use Node.js 22 or later. Docker is the easiest route on Windows if native SQLite/Sharp dependencies cannot install.
 
-```bash
-git clone https://github.com/josh421-creator/JOSHSYSTEM.git
-cd JOSHSYSTEM
-npm install
-npm start
-```
+1. Clone this private repo while signed into your GitHub account:
+   `git clone https://github.com/josh421-creator/JOSHSYSTEM.git`
+2. Open its folder: `cd JOSHSYSTEM`
+3. Copy `.env.example` to `.env` (PowerShell: `Copy-Item .env.example .env`).
+4. Set `PAIRING_NUMBER` to the WhatsApp account you want to link: country code + digits, without +. Leave it blank to use a QR.
+5. If you link a separate bot number, set `OWNER_NUMBER` to your personal number. Otherwise leave it blank: the main linked account owns the bot.
+6. Run `npm ci`, then `npm start`.
+7. Open WhatsApp → Linked devices → Link a device → Link with phone number instead. Enter the code printed in your private terminal. For QR mode, scan the terminal QR.
+8. Send `!help` in a chat to check the connection.
 
-## Configuration
+No SESSION_ID, external session generator or original developer login server is needed. Cached credentials reconnect on restart. Keep terminal login codes and session files private.
 
-Primary runtime settings are stored in `config.json`.
+## Permissions
 
-For secrets and deployment-specific values, prefer environment variables in a local `.env` file that is never committed to GitHub.
+| Role | Rights |
+| --- | --- |
+| 0 | Public commands |
+| 1 | Account admins and account holder; owner always included |
+| 2 | Actual WhatsApp group admins; requires a group |
+| 3 | Owner only, in both private chats and groups |
 
-Example:
+Only the owner can grant/revoke bot admins:
+- `!admin add @user` / `!addadmin @user`
+- `!admin remove @user` / `!deladmin @user`
+- `!admin list`
 
-```env
-SESSION_ID=
-PORT=7030
-PASTEBIN_API_KEY=
-IMGBB_API_KEY=
-```
+Bot admins do not gain owner rights. `!eval`, `!shell`, `!cmd`, `!manager`, settings and admin-list changes are owner-only. Group promotion, removal and other moderation additionally need WhatsApp to make the bot account a group admin.
 
-Do not commit API keys, session credentials, WhatsApp authentication files, or `.env` files.
+Use `!settings adminonly on` to restrict public commands, or `!settings adminonly off` to allow them. The prefix is fixed to ! for all accounts. `!manager` manages child accounts; reply `!1` etc.
 
-## Running
+## Hosting and updates
 
-```bash
-npm start
-```
+See [HOSTING.md](HOSTING.md). A continuously running Node.js host with persistent storage is required. Run one instance per session/data volume. The included file-based authentication is intended for a personal bot; a larger managed service would need a transactional authentication store.
 
-The process starts the WhatsApp bot through `index.js`, which launches `fox.js` and handles restart behavior.
+The entry point is `index.js`; the runtime is `josh.js`. Settings, sessions, balances and game data persist on the volumes specified in `compose.yaml`.
 
-The HTTP server exposes:
+Optional API commands need your own environment keys. Some third-party downloader and entertainment endpoints may change independently of this bot. Missing external keys do not prevent the core bot from starting.
 
-- `GET /` — health/status response
-- `GET /pair?number=<phone-number>` — pairing-code endpoint
+## Validation
 
-## Project Structure
+`npm test` checks command access, fixed-prefix handling and interactive replies. A real WhatsApp login and live external services must be tested after deployment.
 
-```text
-JOSHSYSTEM/
-├── handler/          # Message and event handlers
-├── scripts/cmds/     # Bot commands
-├── utils/            # Shared utilities and data helpers
-├── cache/            # Runtime state; sensitive contents should remain untracked
-├── config.json       # Non-secret runtime configuration
-├── fox.js            # Main bot runtime
-├── index.js          # Process entry point and restart wrapper
-└── package.json
-```
+## Attribution
 
-## Security
-
-- Keep authentication state and session files out of source control.
-- Keep API keys in environment variables or your deployment provider's secret manager.
-- Rotate any credential that has previously been committed to Git history.
-- Do not expose pairing endpoints publicly without access controls.
-
-## Deployment
-
-See `cpanel_deployment.md` for the existing cPanel deployment notes. For production deployment, configure environment variables in the hosting platform instead of placing secrets in tracked files.
-
-## License
-
-ISC
+This is a maintained adaptation of supplied code. Original credits and licensing context are retained in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); bot branding and sticker metadata use Josh System / Josh.

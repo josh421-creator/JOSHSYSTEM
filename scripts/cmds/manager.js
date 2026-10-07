@@ -1,4 +1,3 @@
-import axios from "axios";
 import fs from "fs-extra";
 import path from "path";
 
@@ -14,7 +13,7 @@ export default {
         name: "manager",
         aliase: ["mng", "acc"],
         version: "1.1.0",
-        author: "lance",
+        maintainer: "Josh",
         countDown: 5,
         role: 3,
         description:
@@ -31,12 +30,12 @@ export default {
             `🌐 *Account Manager*\n` +
             `Current: ${myNumber} ${isMain ? "(MAIN)" : "(CHILD)"}\n\n` +
             `1. 🔗 Link New Account\n` +
-            `2. ✏️ Set Account Prefix\n` +
+            `2. ℹ️ Show Command Prefix\n` +
             `3. 🛡️ Add Account Admin\n` +
             `4. 📜 List Settings & Status\n` +
             `5. ⏸️ Pause/Resume Account\n` +
             `6. 🚪 Logout Account\n\n` +
-            `Reply with a number.`;
+            `Reply with ! followed by a number (for example !1).`;
 
         const sent = await message.reply(menu);
         global.client.replies.set(sent.key.id, {
@@ -51,7 +50,6 @@ export default {
         if (!data || senderID !== data.author) return;
         const choice = args.trim();
         const targetNum = data.targetNum;
-        const PORT = global.client.config.PORT || 8000;
 
         if (data.step === "main_menu") {
             if (choice === "1") {
@@ -63,13 +61,7 @@ export default {
                     step: "link_account"
                 });
             } else if (choice === "2") {
-                const m = await message.reply(
-                    "⌨️ Enter the new prefix for this account:"
-                );
-                global.client.replies.set(m.key.id, {
-                    ...data,
-                    step: "set_prefix"
-                });
+                await message.reply("Josh System uses ! for every account.");
             } else if (choice === "3") {
                 const m = await message.reply(
                     "👤 Enter the number to add as admin for THIS account:"
@@ -83,7 +75,7 @@ export default {
                 const isPaused = global.client.pausedAccounts.has(targetNum);
                 const list =
                     `⚙️ *Status for ${targetNum}*\n` +
-                    `Prefix: ${s.prefix || global.client.config.PREFIX}\n` +
+                    `Prefix: !\n` +
                     `Status: ${isPaused ? "⏸️ Paused" : "✅ Active"}\n` +
                     `Admins: ${s.admins?.join(", ") || "None"}`;
                 await message.reply(list);
@@ -102,7 +94,7 @@ export default {
                 }
             } else if (choice === "6") {
                 const m = await message.reply(
-                    `⚠️ Are you sure you want to logout ${targetNum}?\nReply "YES" to confirm.`
+                    `⚠️ Are you sure you want to logout ${targetNum}?\nReply "!YES" to confirm.`
                 );
                 global.client.replies.set(m.key.id, {
                     ...data,
@@ -113,21 +105,11 @@ export default {
             const num = choice.replace(/[^0-9]/g, "");
             await message.reply(`⏳ Requesting pairing code for ${num}...`);
             try {
-                const res = await axios.get(
-                    `http://localhost:${PORT}/pair?number=${num}`
-                );
-                await message.reply(`✅ *Pairing Code:* ${res.data.code}`);
+                const code = await global.client.pairAccount(num);
+                await message.reply(`✅ *Pairing Code:* ${code}`);
             } catch (e) {
                 await message.reply("❌ Pairing failed. Check server logs.");
             }
-        } else if (data.step === "set_prefix") {
-            if (!global.client.accountSettings[targetNum])
-                global.client.accountSettings[targetNum] = {};
-            global.client.accountSettings[targetNum].prefix = choice;
-            await saveSettings(global.client.accountSettings);
-            await message.reply(
-                `✅ Prefix for ${targetNum} updated to: ${choice}`
-            );
         } else if (data.step === "add_admin") {
             const newAdmin = choice.replace(/[^0-9]/g, "");
             if (!global.client.accountSettings[targetNum])

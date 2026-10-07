@@ -33,13 +33,7 @@ class Utils {
                             `Error: ${file} does not export config!`
                         );
                     } else {
-                        if (
-                            command.config.name.includes(
-                                global.client.config.unloadedCmds
-                            )
-                        ) {
-                            continue;
-                        }
+                        if ((global.client.config.unloadedCmds || []).includes(command.config.name)) continue;
                         global.client.commands.set(
                             command.config.name,
                             command
@@ -69,9 +63,8 @@ class Utils {
                         );
                     }
                 } catch (error) {
-                    log.error(
-                        `Error loading command ${file}: ${error.message}`
-                    );
+                    errs[file] = error.message;
+                    log.error(`Error loading command ${file}: ${error.message}`);
                 }
             }
         } catch (error) {
@@ -83,6 +76,7 @@ class Utils {
     async loadEvents() {
         log.info("loading events");
         const eventsPath = path.join(__dirname, "..", "scripts", "events");
+        await fs.ensureDir(eventsPath);
         const eventFiles = fs
             .readdirSync(eventsPath)
             .filter(file => file.endsWith(".js"));
@@ -108,7 +102,8 @@ class Utils {
     }
 
     async loadAll() {
-        await this.loadCommands();
+        const errors = await this.loadCommands();
+        if (errors) throw new Error(`Command loading failed: ${JSON.stringify(errors)}`);
         await this.loadEvents();
     }
 
@@ -155,5 +150,5 @@ class Utils {
 }
 
 const utils = new Utils();
-setTimeout(utils.loadAll.bind(utils), 5000);
+
 export default utils;

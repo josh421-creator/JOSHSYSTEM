@@ -4,7 +4,7 @@ export default {
     description: 'Change your display name',
     role: 0,
     category: "info",
-    author: "lance",
+    maintainer: "Josh",
     usage: "!setname <new name>"
   },
 

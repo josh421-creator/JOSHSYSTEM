@@ -8,7 +8,7 @@ export default {
             "Broadcast through all child accounts (Skips Main account)",
         role: 3,
         category: "admin",
-        author: "lance",
+        maintainer: "Josh",
         usage: "!broadcast <message> (or reply to media)"
     },
 
@@ -70,7 +70,7 @@ export default {
 
             let successCount = 0;
             for (const group of allGroups) {
-                
+
                 const worker =
                     childSockets[successCount % childSockets.length].s;
 

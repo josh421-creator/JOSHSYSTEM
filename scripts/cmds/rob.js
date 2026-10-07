@@ -4,7 +4,7 @@ export default {
     description: 'Try to steal points from another user',
     role: 0,
     category: "economy",
-    author: "lance",
+    maintainer: "Josh",
     usage: "!rob (reply to a message)"
   },
 
@@ -35,10 +35,10 @@ export default {
         const stolen = Math.floor(Math.random() * (target.money * 0.3)); // Steal up to 30%
         user.money += stolen;
         target.money -= stolen;
-        
+
         await message.react("🥷", event);
-        await sock.sendMessage(threadID, { 
-          text: `🥷 *Heist Successful!*\n\nYou stole **${stolen.toLocaleString()}** points from ${target.name || 'your target'}!` 
+        await sock.sendMessage(threadID, {
+          text: `🥷 *Heist Successful!*\n\nYou stole **${stolen.toLocaleString()}** points from ${target.name || 'your target'}!`
         }, { quoted: event });
       } else {
         const fine = 500;
@@ -46,8 +46,8 @@ export default {
         target.money += fine;
 
         await message.react("👮", event);
-        await sock.sendMessage(threadID, { 
-          text: `👮 *Caught!*\n\nYou were caught and fined *${fine}* points. The fine was paid to ${target.name || 'the victim'}.` 
+        await sock.sendMessage(threadID, {
+          text: `👮 *Caught!*\n\nYou were caught and fined *${fine}* points. The fine was paid to ${target.name || 'the victim'}.`
         }, { quoted: event });
       }
 

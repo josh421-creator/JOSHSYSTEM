@@ -11,7 +11,7 @@ class MinesweeperGame {
         this.rows = rows;
         this.cols = cols;
         this.mines = mines;
-        this.board = Array(rows).fill().map(() => Array(cols).fill(0)); 
+        this.board = Array(rows).fill().map(() => Array(cols).fill(0));
         this.revealed = Array(rows).fill().map(() => Array(cols).fill(false));
         this.flagged = Array(rows).fill().map(() => Array(cols).fill(false));
         this.gameOver = false;
@@ -52,7 +52,7 @@ class MinesweeperGame {
 
     reveal(r, c) {
         if (this.gameOver || this.revealed[r][c] || this.flagged[r][c]) return;
-        
+
         if (this.firstMove) {
             if (this.board[r][c] === -1) {
                 this.placeMines();
@@ -106,11 +106,11 @@ class MinesweeperGame {
 
 const generateBoardImage = async (game) => {
     const cellSize = 50;
-    const headerSize = 40; 
+    const headerSize = 40;
     const padding = 10;
     const width = game.cols * cellSize + headerSize + padding;
     const height = game.rows * cellSize + headerSize + padding;
-    
+
     const canvas = createCanvas(width, height);
     const ctx = canvas.getContext('2d');
 
@@ -147,7 +147,7 @@ const generateBoardImage = async (game) => {
             let content = game.board[r][c];
 
             if (game.gameOver && content === -1) {
-                isRevealed = true; 
+                isRevealed = true;
             }
 
             if (isFlagged && !isRevealed) {
@@ -160,8 +160,8 @@ const generateBoardImage = async (game) => {
                 ctx.fillRect(x, y, cellSize, cellSize);
 
                 ctx.fillStyle = 'rgba(255,255,255,0.5)';
-                ctx.fillRect(x, y, cellSize, 4); 
-                ctx.fillRect(x, y, 4, cellSize); 
+                ctx.fillRect(x, y, cellSize, 4);
+                ctx.fillRect(x, y, 4, cellSize);
                 ctx.fillStyle = 'rgba(0,0,0,0.2)';
                 ctx.fillRect(x + cellSize - 4, y, 4, cellSize);
                 ctx.fillRect(x, y + cellSize - 4, cellSize, 4);
@@ -200,7 +200,7 @@ const generateBoardImage = async (game) => {
 const parseCoord = (coord, rows, cols) => {
     if (coord.length < 2) return null;
     const col = coord.charCodeAt(0) - 97;
-    const row = parseInt(coord.slice(1)) - 1; 
+    const row = parseInt(coord.slice(1)) - 1;
     if (col < 0 || col >= cols || row < 0 || row >= rows) return null;
     return { row, col };
 };
@@ -228,7 +228,7 @@ export default {
 
         const sentMessage = await sock.sendMessage(chatId, {
             image: { url: imagePath },
-            caption: `💣 Minesweeper Started!\n\nUser: @${senderId.split('@')[0]}\n\n• Reply "a1" to reveal\n• Reply "flag a1" to flag\n• Grid: 9x9 | Mines: 10`,
+            caption: `💣 Minesweeper Started!\n\nUser: @${senderId.split('@')[0]}\n\n• Reply "!a1" to reveal\n• Reply "!flag a1" to flag\n• Grid: 9x9 | Mines: 10`,
             mentions: [senderId]
         }, { quoted: event });
 
@@ -245,7 +245,7 @@ export default {
     onReply: async ({ sock, event, args, data, threadID, senderID, message }) => {
         const { game, player, mid } = data;
         const chatId = threadID;
-        const replyText = event.message?.conversation || event.message?.extendedTextMessage?.text || '';
+        const replyText = typeof args === "string" ? args : args.join(" ");
 
         if (player !== senderID) {
             return await sock.sendMessage(chatId, { text: "Not your game!" }, { quoted: event });
@@ -257,7 +257,7 @@ export default {
 
         const parts = replyText.trim().toLowerCase().split(/\s+/);
         let coord, action = 'reveal';
-        
+
         if (parts[0] === 'flag' && parts.length === 2) {
             action = 'flag';
             coord = parts[1];
@@ -282,7 +282,7 @@ export default {
         if (game.gameOver) {
             caption += game.won ? "🏆 VICTORY! You found all mines!" : "💥 BOOM! You hit a mine!";
         } else {
-            caption += "Reply with coordinate (e.g., c4) or 'flag c4'";
+            caption += "Reply with !c4 or !flag c4";
         }
 
         const imagePath = await generateBoardImage(game);

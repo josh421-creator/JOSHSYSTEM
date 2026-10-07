@@ -23,7 +23,7 @@ export default async ({
 
         if (stanzaId && replies.has(stanzaId)) {
             const data = replies.get(stanzaId) || {};
-            replies.delete(stanzaId); // Delete immediately to prevent race conditions
+
             const myNumber = sock.user.id.split(':')[0].split('@')[0];
 
             if (data.owner && data.owner !== myNumber) return;
@@ -31,6 +31,13 @@ export default async ({
             if (data && data.commandName) {
                 const command = commands.get(data.commandName.toLowerCase());
                 if (command && command.onReply) {
+                    if (data.player && data.player !== senderID) return;
+                    if (data.players) {
+                        const turn = data.chess?.turn?.() || data.game?.currentPlayer;
+                        const player = data.players[turn];
+                        if (player && player !== senderID) return;
+                    }
+                    replies.delete(stanzaId);
                     await command.onReply({
                         sock,
                         event,

@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import Cerebras from "@cerebras/cerebras_cloud_sdk";
 
-const ACCESS_TOKEN = "QB-8618884f56ecd6442f7b";
+const ACCESS_TOKEN = process.env.ALOC_ACCESS_TOKEN || "";
 
 const BASE_QUESTION_URL = "https://questions.aloc.com.ng/api/v2/q";
 
@@ -276,7 +276,7 @@ export default {
                         apiKey: process.env.CEREBRAS_API_KEY
                     });
 
-                    const prompt = `Generate a random, challenging C++ Multiple Choice Question (MCQ) for a CS 250 level course. 
+                    const prompt = `Generate a random, challenging C++ Multiple Choice Question (MCQ) for a CS 250 level course.
 Focus on topics like: pointers, inheritance, virtual functions, output prediction (provide a code snippet), or pattern printing logic.
 The code snippet should be enclosed in triple backticks if present.
 IMPORTANT: Return ONLY the JSON object with no other text.
@@ -368,7 +368,7 @@ Format:
                 .map((opt, i) => `${String.fromCharCode(65 + i)}. ${opt}`)
                 .join(
                     "\n"
-                )}\n\nReply with the letter of your answer (A, B, C, or D).`;
+                )}\n\nReply with !A, !B, !C, or !D.`;
 
             const sentMessage = await sock.sendMessage(threadID, {
                 text: questionFormatted
@@ -426,7 +426,7 @@ Format:
             });
         } else {
             return await sock.sendMessage(threadID, {
-                text: "Invalid answer. Please reply with the letter corresponding to your choice (A, B, C, D, or E)."
+                text: "Invalid answer. Please reply with !A, !B, !C, !D, or !E."
             });
         }
 

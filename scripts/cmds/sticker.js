@@ -53,8 +53,8 @@ export default {
     try {
       const sticker = new Sticker(mediaBuffer, {
         type: StickerTypes.FULL,
-        pack: args.join(" ") || "sypher",
-        author: "lance",
+        pack: args.join(" ") || "Josh System",
+        author: "Josh",
       });
       const stickerBuffer = await sticker.toBuffer();
       await sock.sendMessage(jid, { sticker: stickerBuffer }, { quoted: event });

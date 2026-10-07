@@ -4,7 +4,7 @@ export default {
     description: 'Check your current point balance',
     role: 0,
     category: "economy",
-    author: "lance",
+    maintainer: "Josh",
     usage: "!balance"
   },
 

@@ -93,7 +93,7 @@ export default {
           listMsg += `*${i + 1}.* ${v.title}\n`;
           listMsg += `   ⏱️ ${v.timestamp} | 📺 ${v.author.name}\n`;
         });
-        listMsg += `\n_Reply with 1-5 to download._`;
+        listMsg += `\n_Reply with !1 to !5 to download._`;
 
         const sentMsg = await sock.sendMessage(
           chatId,
@@ -202,7 +202,7 @@ const downloadAndSend = async (url, type, sock, chatId, quotedEvent) => {
           contextInfo: {
             externalAdReply: {
               title: title,
-              body: "Downloaded via Sypher bot",
+              body: "Downloaded via Josh System",
               thumbnailUrl: resData.info?.image || "",
               sourceUrl: url,
               mediaType: 1,

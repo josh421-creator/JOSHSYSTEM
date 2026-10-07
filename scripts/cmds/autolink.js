@@ -142,7 +142,7 @@ export default {
     config: {
         name: "autolink",
         version: "4.1",
-        author: "lance",
+        maintainer: "Josh",
         countDown: 5,
         role: 0,
         category: "media"

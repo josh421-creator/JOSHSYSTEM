@@ -4,7 +4,7 @@ export default {
     description: 'View your profile and global ranking',
     role: 0,
     category: "info",
-    author: "lance",
+    maintainer: "Josh",
     usage: "!net"
   },
 
@@ -12,7 +12,7 @@ export default {
     try {
       const user = await getUserData(senderID);
       const allUsers = await getTable("userData");
-      
+
       const rank = allUsers
         .sort((a, b) => (b.money || 0) - (a.money || 0))
         .findIndex(u => u.id === senderID) + 1;

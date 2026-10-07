@@ -5,7 +5,7 @@ export default {
     name: "groupinfo",
     aliases: ["groupdetails", "ginfo", "group", "boxinfo", "gcinfo"],
     version: "1.0",
-    author: "Lance",
+    maintainer: "Josh",
     description: "Get detailed information about the group with group picture",
     usage: "groupinfo",
     role: 0,
@@ -104,7 +104,7 @@ export default {
 `;
       }
 
-      const botName = global.client.config.botname || "laughingfox";
+      const botName = global.client.config.botname || "Josh System";
       groupInfo += `
 ╭─────────────⦿
 │💫 | [ ${botName} 🍀 ]

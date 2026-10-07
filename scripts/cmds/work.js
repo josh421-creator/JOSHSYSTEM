@@ -4,7 +4,7 @@ export default {
     description: 'Work to earn some points',
     role: 0,
     category: "economy",
-    author: "lance",
+    maintainer: "Josh",
     usage: "!work"
   },
 
@@ -30,8 +30,8 @@ export default {
       await saveTable("userData", [user]);
 
       await message.react("💼", event);
-      await sock.sendMessage(threadID, { 
-        text: `👨‍💻 *Job:* ${job}\n💰 *Salary:* ${salary} points\n💳 *Balance:* ${user.money.toLocaleString()}` 
+      await sock.sendMessage(threadID, {
+        text: `👨‍💻 *Job:* ${job}\n💰 *Salary:* ${salary} points\n💳 *Balance:* ${user.money.toLocaleString()}`
       }, { quoted: event });
 
     } catch (error) {

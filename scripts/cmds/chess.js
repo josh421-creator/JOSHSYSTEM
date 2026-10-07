@@ -46,7 +46,7 @@ const generateBoardImage = async (fen, perspective = 'w') => {
                     ctx.shadowBlur = 2;
                 } else {
                     ctx.shadowColor = "white";
-                    ctx.shadowBlur = 0; 
+                    ctx.shadowBlur = 0;
                 }
 
                 ctx.font = `${fontSize}px Arial`;
@@ -113,7 +113,7 @@ export default {
 
         const sentMessage = await sock.sendMessage(chatId, {
             image: { url: imagePath },
-            caption: `♟️ Chess Game Started!\n\n⚪ Current Turn: White (@${senderId.split('@')[0]})\n\nReply with move (e.g., e2 e4).\nWaiting for Player 2 (Black) to join by replying!`,
+            caption: `♟️ Chess Game Started!\n\n⚪ Current Turn: White (@${senderId.split('@')[0]})\n\nReply with !e2 e4.\nWaiting for Player 2 (Black) to join by replying!`,
             mentions: [senderId]
         }, { quoted: event });
 
@@ -130,7 +130,7 @@ export default {
     onReply: async ({ sock, event, args, data, threadID, senderID, message }) => {
         const { chess, players, mid } = data;
         const chatId = threadID;
-        const replyText = event.message?.conversation || event.message?.extendedTextMessage?.text || '';
+        const replyText = typeof args === "string" ? args : args.join(" ");
 
         if (chess.turn() === 'b' && !players.b) {
             if (senderID === players.w) {
@@ -183,11 +183,11 @@ export default {
 
         const nextTurn = chess.turn();
         const imagePath = await generateBoardImage(chess.fen(), nextTurn);
-        
+
         if (!imagePath) return await sock.sendMessage(chatId, { text: "Error generating board." }, { quoted: event });
 
         const nextPlayerId = players[nextTurn];
-        const caption = `♟️ Chess Game\n\n${gameOverMessage ? gameOverMessage : `Current Turn: ${nextTurn === 'w' ? '⚪ White' : '⚫ Black'}`}\nPlayer: @${nextPlayerId ? nextPlayerId.split('@')[0] : 'Waiting...'}\n\n${gameOverMessage ? '' : `Board is flipped for ${nextTurn === 'w' ? 'White' : 'Black'}.\nReply with move.`}`;
+        const caption = `♟️ Chess Game\n\n${gameOverMessage ? gameOverMessage : `Current Turn: ${nextTurn === 'w' ? '⚪ White' : '⚫ Black'}`}\nPlayer: @${nextPlayerId ? nextPlayerId.split('@')[0] : 'Waiting...'}\n\n${gameOverMessage ? '' : `Board is flipped for ${nextTurn === 'w' ? 'White' : 'Black'}.\nReply with ! before the move.`}`;
 
         const sentMessage = await sock.sendMessage(chatId, {
             image: { url: imagePath },

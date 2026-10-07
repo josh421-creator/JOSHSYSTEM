@@ -4,7 +4,7 @@ export default {
     description: 'Transfer points to another user by replying to them',
     role: 0,
     category: "economy",
-    author: "lance",
+    maintainer: "Josh",
     usage: "!transfer <amount>"
   },
 
@@ -30,8 +30,8 @@ export default {
       await saveTable("userData", [sender, receiver]);
 
       await message.react("💸", event);
-      await sock.sendMessage(threadID, { 
-        text: `✅ *Transfer Successful!*\n\n📤 *From:* ${sender.name || senderID}\n📥 *To:* ${receiver.name || targetID}\n💰 *Amount:* ${amount.toLocaleString()} points` 
+      await sock.sendMessage(threadID, {
+        text: `✅ *Transfer Successful!*\n\n📤 *From:* ${sender.name || senderID}\n📥 *To:* ${receiver.name || targetID}\n💰 *Amount:* ${amount.toLocaleString()} points`
       }, { quoted: event });
 
     } catch (error) {

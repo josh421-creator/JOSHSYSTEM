@@ -2,7 +2,7 @@ export default {
   config: {
     name: "on",
     description: "Enable the bot in the current chat",
-    usage: "*on",
+    usage: "!on",
     role: 2,
     category: "admin"
   },

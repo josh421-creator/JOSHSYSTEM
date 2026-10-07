@@ -4,7 +4,7 @@ export default {
     description: 'See the top users with the most points',
     role: 0,
     category: "economy",
-    author: "lance",
+    maintainer: "Josh",
     usage: "!leaderboard"
   },
 
@@ -31,7 +31,7 @@ export default {
 
         const name = user.name || "Unknown User";
         const points = user.money || 0;
-        
+
         leaderboardMsg += `${rankLabel} *${name}*\n💰 ${points.toLocaleString()} points\n\n`;
       });
 
