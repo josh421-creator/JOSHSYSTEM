@@ -25,7 +25,7 @@ OWNER_NUMBER=YOUR_PERSONAL_NUMBER_WITH_COUNTRY_CODE
 ```
 If your own account is the bot account, leave OWNER_NUMBER blank. To scan QR instead, leave PAIRING_NUMBER blank.
 
-On your phone: WhatsApp → Linked devices → Link a device → Link with phone number instead → enter the private terminal code. After the connection succeeds, send !help. The code/QR is sensitive: do not share logs containing it.
+On your phone: WhatsApp → Linked devices → Link a device → Link with phone number instead → enter the private terminal code. After the connection succeeds, send !on as the owner in the chosen chat, then !help. The code/QR is sensitive: do not share logs containing it.
 
 The service automatically restarts and uses persistent Docker volumes. Keep one replica. Sessions, SQLite data, runtime settings and command caches have separate persistent mounts. On first deployment, the source's example admin list is empty.
 
@@ -68,3 +68,5 @@ Prefer !manager for child accounts. HTTP pairing is disabled until API_TOKEN is 
 Set your own IMGBB_API_KEY, PASTEBIN_API_KEY, CEREBRAS_API_KEY and ALOC_ACCESS_TOKEN as needed. API-backed features also depend on their services being available. Rotate the formerly committed keys; deleting them from the latest source does not remove Git history.
 
 This bot uses Baileys, a third-party WhatsApp Web client, rather than an official WhatsApp bot API. For a personal session use the persistent storage above; service-scale deployment needs a different authentication store.
+
+See HOSTING_OPTIONS.md for provider recommendations and the single-volume Railway setup. See ACCESS.md for the default-disabled chat policy.

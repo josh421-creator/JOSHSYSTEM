@@ -1,13 +1,7 @@
+import { setChatEnabled } from "../../utils/policy.js";
+import { panel } from "../../utils/menu.js";
 export default {
-  config: {
-    name: "on",
-    description: "Enable the bot in the current chat",
-    usage: "!on",
-    role: 2,
-    category: "admin"
-  },
-  onRun: async ({ threadID, message, setgroupBanned }) => {
-    await setgroupBanned(threadID, false);
-    await message.reply("✅ The bot has been enabled in this chat.");
-  }
+ config: { name: "on", aliases: ["enable"], chatControl: true, role: 0, category: "control", usage: "on", description: "Enable commands in this chat" },
+ onRun: async context => { setChatEnabled(context, true); await context.setgroupBanned(context.threadID, false);
+  return context.message.reply(panel("Chat enabled", ["STATUS  ACTIVE", "SCOPE   This chat only", "INPUT   Valid !commands", "Unknown or unauthorized input stays silent."])); }
 };

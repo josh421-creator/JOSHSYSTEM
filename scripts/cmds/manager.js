@@ -1,4 +1,6 @@
 import fs from "fs-extra";
+import { setRole } from "./role.js";
+import { panel } from "../../utils/menu.js";
 import path from "path";
 
 const SETTINGS_PATH = path.join(process.cwd(), "cache", "accountSettings.json");
@@ -22,31 +24,28 @@ export default {
         guide: "{p}manager"
     },
 
-    onRun: async function ({ sock, event, message }) {
+    onRun: async function ({ sock, event, message, senderID }) {
         const myNumber = sock.user.id.split(":")[0].split("@")[0];
         const isMain = myNumber === global.client.mainNumber;
 
-        let menu =
-            `🌐 *Account Manager*\n` +
-            `Current: ${myNumber} ${isMain ? "(MAIN)" : "(CHILD)"}\n\n` +
-            `1. 🔗 Link New Account\n` +
-            `2. ℹ️ Show Command Prefix\n` +
-            `3. 🛡️ Add Account Admin\n` +
-            `4. 📜 List Settings & Status\n` +
-            `5. ⏸️ Pause/Resume Account\n` +
-            `6. 🚪 Logout Account\n\n` +
-            `Reply with ! followed by a number (for example !1).`;
+        const menu = panel("Account control", [
+            `ACCOUNT ${myNumber} · ${isMain ? "PRIMARY" : "LINKED"}`,
+            "", "01  Link account", "02  Command prefix", "03  Delegate administrator",
+            "04  Session status", "05  Pause / resume", "06  Sign out", "",
+            "Reply to this menu with !1–!6."
+        ], "Owner access · Josh System");
 
         const sent = await message.reply(menu);
         global.client.replies.set(sent.key.id, {
             commandName: "manager",
-            author: event.key.participant || event.key.remoteJid,
+            author: senderID,
             step: "main_menu",
             targetNum: myNumber
         });
     },
 
-    onReply: async function ({ sock, message, data, args, senderID }) {
+    onReply: async function (context) {
+        const { sock, message, data, args, senderID } = context;
         if (!data || senderID !== data.author) return;
         const choice = args.trim();
         const targetNum = data.targetNum;
@@ -64,7 +63,7 @@ export default {
                 await message.reply("Josh System uses ! for every account.");
             } else if (choice === "3") {
                 const m = await message.reply(
-                    "👤 Enter the number to add as admin for THIS account:"
+                    "👤 Enter the number to add as admin for administrator access:"
                 );
                 global.client.replies.set(m.key.id, {
                     ...data,
@@ -111,25 +110,7 @@ export default {
                 await message.reply("❌ Pairing failed. Check server logs.");
             }
         } else if (data.step === "add_admin") {
-            const newAdmin = choice.replace(/[^0-9]/g, "");
-            if (!global.client.accountSettings[targetNum])
-                global.client.accountSettings[targetNum] = {};
-            if (!global.client.accountSettings[targetNum].admins)
-                global.client.accountSettings[targetNum].admins = [];
-
-            if (
-                !global.client.accountSettings[targetNum].admins.includes(
-                    newAdmin
-                )
-            ) {
-                global.client.accountSettings[targetNum].admins.push(newAdmin);
-                await saveSettings(global.client.accountSettings);
-                await message.reply(
-                    `✅ ${newAdmin} added as admin for ${targetNum}`
-                );
-            } else {
-                await message.reply("❌ User is already an admin.");
-            }
+            await setRole(context, choice, "admin");
         } else if (data.step === "confirm_logout") {
             if (choice.toUpperCase() === "YES") {
                 await message.reply(`🚪 Logging out ${targetNum}...`);

@@ -1,13 +1,6 @@
+import { setChatEnabled } from "../../utils/policy.js";
+import { panel } from "../../utils/menu.js";
 export default {
-  config: {
-    name: "off",
-    description: "Disable the bot in the current chat",
-    usage: "!off",
-    role: 2,
-    category: "admin"
-  },
-  onRun: async ({ threadID, message, setgroupBanned }) => {
-    await setgroupBanned(threadID, true);
-    await message.reply("✅ The bot has been disabled in this chat. Only admins can re-enable it using !on.");
-  }
+ config: { name: "off", aliases: ["disable"], chatControl: true, role: 0, category: "control", usage: "off", description: "Disable commands in this chat" },
+ onRun: context => { setChatEnabled(context, false); return context.message.reply(panel("Chat disabled", ["STATUS  SILENT", "SCOPE   This chat only", "RESTORE !on"], "Josh System · Access control")); }
 };

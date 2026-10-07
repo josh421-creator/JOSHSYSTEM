@@ -3,7 +3,7 @@ export default {
         name: "profile",
         description:
             "Get profile picture of yourself, replied user or mentioned user",
-        usage: "profile [mention or reply]",
+        usage: "profile [number, mention or reply]",
         aliase: ["pfp"],
         role: 0,
         category: "utility"

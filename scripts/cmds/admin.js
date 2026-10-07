@@ -1,77 +1,11 @@
-import fs from "fs";
-import path from "path";
-import { fileURLToPath } from "url";
-
+import { setRole } from "./role.js";
+import { policy } from "../../utils/policy.js";
+import { panel } from "../../utils/menu.js";
 export default {
-  config: {
-    name: "admin",
-    description: "Add, remove, or list bot admins",
-    usage: "!admin add <@user>\n!admin remove <@user>\n!admin list",
-    role: 3,
-    category: "admin"
-  },
-  onRun: async ({ event, args, message, getUserData }) => {
-    const subcmd = (args[0] || "").toLowerCase();
-    const ctx = event.message?.extendedTextMessage?.contextInfo || {};
-    let mentionedJids = ctx?.mentionedJid || [];
-    const sender = event.key.participant || event.key.remoteJid;
-
-    if (!global.client.config.admins) global.client.config.admins = [];
-
-    const saveConfig = () => {
-      const __filename = fileURLToPath(import.meta.url);
-      const __dirname = path.dirname(__filename);
-      const configPath = path.join(__dirname, "../../cache/config.json");
-      try {
-        const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-        config.admins = global.client.config.admins;
-        fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
-      } catch (e) {
-        message.reply("Failed to update config.json.");
-      }
-    };
-
-    const resolveTargetJid = () => {
-      if (mentionedJids.length) return mentionedJids[0];
-      if (args[1]) {
-        const raw = args[1];
-        if (raw.includes("@")) return raw;
-        return `${raw}@s.whatsapp.net`;
-      }
-      if (ctx.participant) return ctx.participant;
-      if (ctx.quotedMessage?.key) {
-        return ctx.quotedMessage.key.participant || ctx.quotedMessage.key.remoteJid || null;
-      }
-      return null;
-    };
-
-    if (subcmd === "add") {
-      const target = resolveTargetJid();
-      if (!target) return message.reply("Mention a user, reply to their message, or provide a phone id to add as admin.");
-      const id = target.split("@")[0];
-      if (global.client.config.admins.includes(id)) return message.reply("User is already an admin.");
-      global.client.config.admins.push(id);
-      saveConfig();
-      await message.reply("User added as bot admin.");
-    } else if (subcmd === "remove") {
-      const target = resolveTargetJid();
-      if (!target) return message.reply("Mention a user, reply to their message, or provide a phone id to remove from admins.");
-      const id = target.split("@")[0];
-      if (!global.client.config.admins.includes(id)) return message.reply("User is not an admin.");
-      global.client.config.admins = global.client.config.admins.filter(a => a !== id);
-      saveConfig();
-      await message.reply("User removed from bot admins.");
-    } else if (subcmd === "list") {
-      if (!global.client.config.admins || global.client.config.admins.length === 0) return message.reply("No bot admins set.");
-      let adminList = [];
-      for (const id of global.client.config.admins) {
-        const userData = await getUserData(`${id}@lid`);
-        const name = userData && userData.name ? userData.name : id;
-        adminList.push(`• ${name}`);
-      }
-      await message.reply(`Bot admins:\n${adminList.join("\n")}`);
-    } else {
-      await message.reply("Usage:\n!admin add <@user>\n!admin remove <@user>\n!admin list");
-    }
-  },
+ config:{name:"admin",role:3,category:"control",usage:"admin add <number> | admin remove <number> | admin list",description:"Manage delegated administrators"},
+ onRun: context => {
+  if(context.args[0]==="list")return context.message.reply(panel("Administrators",Object.entries(policy().users).filter(([,r])=>r==="admin").map(([id])=>id.split("@")[0])));
+  if(!["add","remove"].includes(context.args[0]))return context.message.reply(panel("Admin syntax",["!admin add 260XXXXXXXXX","!admin remove 260XXXXXXXXX","!admin list"]));
+  return setRole(context,context.args[1],context.args[0]==="add"?"admin":"user");
+ }
 };

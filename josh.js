@@ -14,6 +14,7 @@ import db from "./utils/data.js";
 import NodeCache from "node-cache";
 import { loadRuntimeConfig, saveRuntimeConfig } from "./utils/config-store.js";
 import { normalizeId } from "./utils/access.js";
+import { loadPolicy } from "./utils/policy.js";
 dotenv.config();
 const logger = P({ level: "silent" });
 const MAIN_SESSION_DIR = path.join(process.cwd(), "cache", "auth_info_baileys");
@@ -142,6 +143,7 @@ async function init() {
  global.client = { config, startTime: Date.now(), commands: new Map(), aliases: new Map(), events: new Map(),
   cooldowns: new Map(), reactions: new Map(), replies: new Map(), pausedAccounts: new Set(),
   accountSettings: {}, mainNumber: null, activeSockets: new Map(), pairAccount };
+ global.client.policy = loadPolicy();
  global.utils = utils;
  await fs.ensureDir(MAIN_SESSION_DIR);
  await fs.ensureDir(EXTRA_SESSIONS_DIR);

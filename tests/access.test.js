@@ -46,5 +46,5 @@ test("denied commands do not run or consume cooldown",async()=>{
  const c=setup();let runs=0,replies=0;
  global.client.commands.set("danger",{config:{role:3,name:"danger",cooldown:5},onRun:()=>runs++});
  await handler({...c,commandName:"danger",message:{reply:()=>replies++}});
- assert.equal(runs,0);assert.equal(replies,1);assert.equal(global.client.cooldowns.size,0);
+ assert.equal(runs,0);assert.equal(replies,0);assert.equal(global.client.cooldowns.size,0);
 });

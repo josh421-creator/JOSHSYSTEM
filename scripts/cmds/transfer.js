@@ -5,7 +5,7 @@ export default {
     role: 0,
     category: "economy",
     maintainer: "Josh",
-    usage: "!transfer <amount>"
+    usage: "!transfer <amount> [number or reply]"
   },
 
   async onRun({ sock, event, threadID, message, getUserData, saveTable, senderID, args }) {

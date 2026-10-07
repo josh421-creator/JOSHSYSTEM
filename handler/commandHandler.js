@@ -3,7 +3,7 @@ export default async function handler(context) {
  const { commandName, message, senderID } = context;
  const command = global.client.commands.get(commandName.toLowerCase()) || global.client.aliases.get(commandName.toLowerCase());
  if (!command) return;
- if (!await authorize(command, context)) return message.reply("Access denied. This command requires the appropriate owner or admin rights.");
+ if (!await authorize(command, context)) return;
  const now = Date.now(), key = `${context.sock.user.id}_${senderID}_${command.config.name}`;
  const cooldowns = global.client.cooldowns, until = cooldowns.get(key) || 0;
  if (until > now) return message.reply(`Please wait ${Math.ceil((until - now) / 1000)} seconds.`);

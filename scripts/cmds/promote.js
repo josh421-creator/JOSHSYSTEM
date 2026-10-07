@@ -2,14 +2,14 @@ export default {
   config: {
     name: "promote",
     description: "Promote a user to admin",
-    usage: ".promote <@user>",
+    usage: "!promote <number, mention or reply>",
     role: 2,
     category: "group"
   },
   onRun: async ({ sock, event, args, message, threadID, getUserData }) => {
     let mentionedJids =
       event.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
-    const jid = mentionedJids[0] || event.key.participant;
+    const jid = mentionedJids[0] || event.message?.extendedTextMessage?.contextInfo?.participant;
 
     if (!jid) {
       return message.reply("Please mention the user you want to promote!");
