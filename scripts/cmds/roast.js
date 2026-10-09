@@ -1,11 +1,11 @@
-import Cerebras from "@cerebras/cerebras_cloud_sdk";
+import axios from "axios";
 
 export default {
     config: {
         name: "roast",
         cooldown: 5,
-        aliase: ["burn", "insult"],
-        description: "Fetch a witty AI roast and tag the target correctly.",
+        aliase: ["burn", "flame", "toast"],
+        description: "Fetch a savage roast and tag the target correctly.",
         category: "fun",
         usage: "!roast [@tag]"
     },
@@ -19,26 +19,13 @@ export default {
         const targetName = `@${targetID.split("@")[0]}`;
 
         try {
-            const client = new Cerebras({
-                apiKey: process.env.CEREBRAS_API_KEY
-            });
+            const res = await axios.get(
+                "https://evilinsult.com/generate_insult.php?lang=en&type=json",
+                { timeout: 8000 }
+            );
 
-            const response = await client.chat.completions.create({
-                messages: [
-                    {
-                        role: "system",
-                        content:
-                            "You are a witty but friendly assistant. Provide a lighthearted, funny, and 'normal' roast that is not a mean-spirited insult. Keep it playful and clever, but never aggressive or genuinely hurtful. Tag of the target will be provided, but do not include it in the roast itself, it will be added by the bot."
-                    },
-                    {
-                        role: "user",
-                        content: `Roast this person briefly and wittily.`
-                    }
-                ],
-                model: "llama3.1-70b"
-            });
-
-            const roast = response.choices[0].message.content.trim();
+            const roast = res.data?.insult?.trim();
+            if (!roast) throw new Error("Empty roast received");
 
             await sock.sendMessage(
                 threadID,
@@ -49,11 +36,11 @@ export default {
                 { quoted: event }
             );
         } catch (error) {
-            console.error("AI Roast Error:", error);
+            console.error("Roast Error:", error.message);
             await sock.sendMessage(
                 threadID,
                 {
-                    text: `🔥 ${targetName}, I'd roast you, but my AI circuits are feeling too kind today. (Error: ${error.message})`,
+                    text: `🔥 ${targetName}, I'd roast you, but your life is already doing a better job.`,
                     mentions: [targetID]
                 },
                 { quoted: event }
