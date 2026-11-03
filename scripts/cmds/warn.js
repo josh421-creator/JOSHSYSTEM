@@ -1,4 +1,4 @@
-export default {
+﻿export default {
     config: {
         name: "warn",
         description: "Give a warning to a user (3 strikes = Ban)",
@@ -71,7 +71,7 @@ export default {
             );
         } catch (error) {
             await sock.sendMessage(threadID, {
-                text: `Error: ${error.message}`
+                text: "⚠️ Something went wrong issuing the warning. Please try again."
             });
         }
     }

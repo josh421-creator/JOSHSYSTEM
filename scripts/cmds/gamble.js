@@ -1,4 +1,4 @@
-import { panel } from "../../utils/menu.js";
+﻿import { panel } from "../../utils/menu.js";
 export default {
   config: {
     name: 'gamble',
@@ -38,7 +38,7 @@ export default {
       await saveTable("userData", [user]);
 
     } catch (error) {
-      await sock.sendMessage(threadID, { text: `Error: ${error.message}` });
+      await sock.sendMessage(threadID, { text: "⚠️ Something went wrong. Please try again." });
     }
   }
 };

@@ -30,7 +30,7 @@ export default {
 
     } catch (error) {
       await message.react("❌", event);
-      await sock.sendMessage(threadID, { text: `Error generating leaderboard: ${error.message}` });
+      await sock.sendMessage(threadID, { text: "⚠️ Couldn't load the leaderboard right now. Try again in a moment." });
     }
   }
 };

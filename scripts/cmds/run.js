@@ -70,7 +70,7 @@ export default {
             await sock.sendMessage(chatId, { react: { text: "❌", key: event.key } });
             await sock.sendMessage(
                 chatId,
-                { text: `❌ *Execution Failed*\nReason: ${error.message}` },
+                { text: `❌ *Execution Failed*\nSomething went wrong running that code. Check syntax and try again.` },
                 { quoted: event }
             );
         }

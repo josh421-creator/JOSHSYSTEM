@@ -6,57 +6,77 @@ export default {
         name: "lyrics",
         cooldown: 5,
         aliase: ["lyric"],
-        description: "Fetch lyrics with song thumbnail using PopCat API.",
+        description: "🎶 Fetch lyrics for any song.",
         category: "entertainment",
         usage: "!lyrics <song name>"
     },
 
-    async onRun({ sock, event, args, font }) {
+    async onRun({ sock, event, args }) {
         const chatId = event.key.remoteJid;
-        const query = args.join(" ");
+        const query = args.join(" ").trim();
 
         if (!query) {
-            return await sock.sendMessage(chatId, { text: panel("Lyrics / Search", ["!lyrics <song name>", "Example: !lyrics Never Gonna Give You Up"]) }, { quoted: event });
+            return await sock.sendMessage(chatId, {
+                text: panel("🎶 Lyrics / Search", [
+                    "!lyrics <song name>",
+                    "Example: !lyrics Never Gonna Give You Up"
+                ])
+            }, { quoted: event });
         }
 
         try {
             await sock.sendMessage(chatId, { react: { text: "🔍", key: event.key } });
 
-            const res = await axios.get(`https://api.popcat.xyz/v2/lyrics?song=${encodeURIComponent(query)}`);
-            
-            if (res.data.error) {
-                return await sock.sendMessage(chatId, { text: "❌ No lyrics found for this song." }, { quoted: event });
+            const res = await axios.get(
+                `https://api.popcat.xyz/lyrics?song=${encodeURIComponent(query)}`,
+                { timeout: 15000 }
+            );
+
+            // PopCat v1 shape: { title, artist, image, lyrics }
+            // PopCat v2 wraps inside .message
+            const payload = res.data?.message ?? res.data;
+
+            if (res.data?.error || !payload?.lyrics) {
+                return await sock.sendMessage(chatId, {
+                    text: "❌ No lyrics found for that song. Try a different title or artist name."
+                }, { quoted: event });
             }
 
-            const { title, artist, image, lyrics, url } = res.data.message;
+            const { title = query, artist = "Unknown", image, lyrics, url } = payload;
 
-            let msg = `🎶 *${font.bold(title.toUpperCase())}*\n`;
-            msg += `👤 *Artist:* ${artist}\n`;
-            msg += `────────────────────\n\n`;
-            
-            const finalLyrics = lyrics.length > 3900 ? lyrics.substring(0, 3900) + "\n\n...[Lyrics Truncated]" : lyrics;
-            msg += finalLyrics;
+            const finalLyrics =
+                lyrics.length > 3900
+                    ? lyrics.substring(0, 3900) + "\n\n…[Truncated]"
+                    : lyrics;
 
-            await sock.sendMessage(chatId, { 
+            const msg =
+                `🎶 *${title.toUpperCase()}*\n` +
+                `👤 *Artist:* ${artist}\n` +
+                `────────────────────\n\n` +
+                finalLyrics;
+
+            await sock.sendMessage(chatId, {
                 text: msg,
-                contextInfo: {
+                contextInfo: image ? {
                     externalAdReply: {
-                        title: title,
+                        title,
                         body: artist,
                         thumbnailUrl: image,
-                        sourceUrl: url,
+                        sourceUrl: url || "",
                         mediaType: 1,
                         renderLargerThumbnail: true,
                         showAdAttribution: false
                     }
-                }
+                } : undefined
             }, { quoted: event });
 
             await sock.sendMessage(chatId, { react: { text: "✅", key: event.key } });
 
         } catch (error) {
-            console.error("Lyrics Engine Error:", error.message);
-            await sock.sendMessage(chatId, { text: "❌ *Engine Error:* Failed to process lyrics request." }, { quoted: event });
+            console.error("[lyrics] error:", error.message);
+            await sock.sendMessage(chatId, {
+                text: "❌ Failed to fetch lyrics. The service may be down — try again shortly."
+            }, { quoted: event });
         }
     }
 };

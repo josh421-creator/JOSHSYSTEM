@@ -1,4 +1,4 @@
-import { downloadContentFromMessage } from "@whiskeysockets/baileys";
+﻿import { downloadContentFromMessage } from "@whiskeysockets/baileys";
 
 export default {
     config: {
@@ -124,7 +124,7 @@ export default {
             );
         } catch (error) {
             await sock.sendMessage(threadID, {
-                text: `Error: ${error.message}`
+                text: "⚠️ Broadcast encountered an issue. Some messages may not have been sent."
             });
         }
     }

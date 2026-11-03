@@ -1,4 +1,4 @@
-import { panel, numbered } from "../../utils/menu.js";
+﻿import { panel, numbered } from "../../utils/menu.js";
 export default {
   config: {
     name: 'inventory',
@@ -30,7 +30,7 @@ export default {
       ], "Next: !shop · Josh System");
       await sock.sendMessage(threadID, { text: msg }, { quoted: event });
     } catch (error) {
-      await sock.sendMessage(threadID, { text: `Error: ${error.message}` });
+      await sock.sendMessage(threadID, { text: "⚠️ Something went wrong. Please try again." });
     }
   }
 };

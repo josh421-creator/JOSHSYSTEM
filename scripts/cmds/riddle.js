@@ -23,9 +23,7 @@ export default {
             const msg = await sock.sendMessage(
                 chatId,
                 {
-                    text: `🧩 ${font.bold(
-                        "RIDDLE TIME"
-                    )}\n\n${riddle}\n\n_Reply to this message using ! before your answer with your answer!_`
+                    text: `🧩 *RIDDLE TIME*\n\n${riddle}\n\n_Reply to this message with your answer (start it with !)_`
                 },
                 { quoted: event }
             );
@@ -55,9 +53,7 @@ export default {
             await sock.sendMessage(
                 threadID,
                 {
-                    text: `✅ ${font.bold(
-                        "Correct!"
-                    )} 🎉\n\nThe answer was: ${font.bold(answer)}`
+                    text: `✅ *Correct!* 🎉\n\nThe answer was: *${answer}*`
                 },
                 { quoted: event }
             );
@@ -65,9 +61,7 @@ export default {
             await sock.sendMessage(
                 threadID,
                 {
-                    text: `❌ ${font.bold(
-                        "Wrong!"
-                    )} 💀\n\nThe correct answer was: ${font.bold(answer)}`
+                    text: `❌ *Wrong!* 💀\n\nThe correct answer was: *${answer}*`
                 },
                 { quoted: event }
             );

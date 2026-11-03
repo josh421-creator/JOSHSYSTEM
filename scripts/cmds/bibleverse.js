@@ -32,7 +32,7 @@ export default {
         } catch (error) {
             await sock.sendMessage(
                 chatId,
-                { text: `Error fetching Bible verse: ${error.message}` },
+                { text: "⚠️ Couldn't fetch the verse right now. Try again in a moment." },
                 { quoted: event }
             );
         }

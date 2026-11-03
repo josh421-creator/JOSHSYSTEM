@@ -1,4 +1,4 @@
-import { panel, clean } from "../../utils/menu.js";
+﻿import { panel, clean } from "../../utils/menu.js";
 export default {
   config: {
     name: 'rob',
@@ -55,7 +55,7 @@ export default {
       await saveTable("userData", [user, target]);
 
     } catch (error) {
-      await sock.sendMessage(threadID, { text: `Error: ${error.message}` });
+      await sock.sendMessage(threadID, { text: "⚠️ Something went wrong. Please try again." });
     }
   }
 };

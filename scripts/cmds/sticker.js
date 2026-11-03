@@ -59,7 +59,8 @@ export default {
       const stickerBuffer = await sticker.toBuffer();
       await sock.sendMessage(jid, { sticker: stickerBuffer }, { quoted: event });
     } catch (e) {
-      await sendText("Failed to create sticker: " + e.message);
+      console.error("[sticker] error:", e.message);
+      await sendText("❌ Couldn't create the sticker. Make sure the media is a valid image, GIF, or short video.");
     }
   },
 };

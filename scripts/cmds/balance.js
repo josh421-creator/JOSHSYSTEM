@@ -1,4 +1,4 @@
-import { panel, clean } from "../../utils/menu.js";
+﻿import { panel, clean } from "../../utils/menu.js";
 export default {
   config: {
     name: 'balance',
@@ -23,7 +23,7 @@ export default {
 
     } catch (error) {
       await message.react("❌", event);
-      await sock.sendMessage(threadID, { text: `Error fetching balance: ${error.message}` });
+      await sock.sendMessage(threadID, { text: "⚠️ Could not load your balance right now. Try again in a moment." });
     }
   }
 };

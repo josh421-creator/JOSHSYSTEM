@@ -1,4 +1,4 @@
-export default {
+﻿export default {
   config: {
     name: 'gift',
     description: 'Gift an item from your inventory to someone',
@@ -31,7 +31,7 @@ export default {
       }, { quoted: event });
 
     } catch (error) {
-      await sock.sendMessage(threadID, { text: `Error: ${error.message}` });
+      await sock.sendMessage(threadID, { text: "⚠️ Something went wrong. Please try again." });
     }
   }
 };

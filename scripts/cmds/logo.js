@@ -76,7 +76,8 @@ export default {
             }
 
         } catch (error) {
-            return sock.sendMessage(threadID, { text: "❌ Error: " + error.message }, { quoted: event });
+            console.error("[logo] error:", error.message);
+            return sock.sendMessage(threadID, { text: "❌ Couldn't generate the logo right now. Try again in a moment." }, { quoted: event });
         }
     }
 };

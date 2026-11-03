@@ -60,7 +60,8 @@ export default {
             }
 
         } catch (error) {
-            return sock.sendMessage(threadID, { text: "❌ Error: " + error.message }, { quoted: event });
+            console.error("[pint] error:", error.message);
+            return sock.sendMessage(threadID, { text: "❌ Couldn't load Pinterest images right now. Try again in a moment." }, { quoted: event });
         }
     }
 };

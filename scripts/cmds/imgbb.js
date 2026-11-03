@@ -12,7 +12,7 @@ export default {
         aliase: ["img", "imgbb"],
         description: "Upload an image to imgbb and get a link (supports image URL or replied media).",
         category: "media",
-        usage: `${global.client.config.PREFIX}imgbb <image url> (or reply to an image/video/sticker)`
+        usage: "!imgbb <image url>  |  reply to an image, video, or sticker"
     },
 
     async onRun({ sock, event, args }) {
@@ -89,7 +89,8 @@ export default {
                 }
             });
         } catch (error) {
-            try { await sock.sendMessage(chatId, { text: `Error: ${error.message || error}` }, { quoted: event }); } catch {}
+            console.error("[imgbb] error:", error.message);
+            try { await sock.sendMessage(chatId, { text: "❌ Upload failed. Please try again later." }, { quoted: event }); } catch {}
         }
     }
 };

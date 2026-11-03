@@ -232,7 +232,7 @@ const downloadAndSend = async (url, type, sock, chatId, quotedEvent) => {
   } catch (error) {
     await sock.sendMessage(
       chatId,
-      { text: `❌ Error: ${error.message}` },
+      { text: "❌ Couldn't complete the download. Please try again." },
       { quoted: quotedEvent },
     );
   }

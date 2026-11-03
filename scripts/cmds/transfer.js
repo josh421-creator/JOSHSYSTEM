@@ -1,4 +1,4 @@
-import { panel, clean } from "../../utils/menu.js";
+﻿import { panel, clean } from "../../utils/menu.js";
 export default {
   config: {
     name: 'transfer',
@@ -37,7 +37,7 @@ export default {
 
     } catch (error) {
       await message.react("❌", event);
-      await sock.sendMessage(threadID, { text: `Transfer failed: ${error.message}` });
+      await sock.sendMessage(threadID, { text: "❌ Transfer failed. Please try again later." });
     }
   }
 };

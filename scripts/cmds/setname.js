@@ -1,4 +1,4 @@
-export default {
+﻿export default {
   config: {
     name: 'setname',
     description: 'Change your display name',
@@ -23,7 +23,7 @@ export default {
       await message.react("✅", event);
       await sock.sendMessage(threadID, { text: `✅ Your name has been updated to: *${newName}*` }, { quoted: event });
     } catch (error) {
-      await sock.sendMessage(threadID, { text: `Error: ${error.message}` });
+      await sock.sendMessage(threadID, { text: "⚠️ Something went wrong. Please try again." });
     }
   }
 };

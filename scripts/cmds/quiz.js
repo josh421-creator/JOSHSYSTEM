@@ -3,36 +3,85 @@ import axios from "axios";
 import fs from "fs";
 import path from "path";
 
-const ACCESS_TOKEN = process.env.ALOC_ACCESS_TOKEN || "";
-const BASE_QUESTION_URL = "https://questions.aloc.com.ng/api/v2/q";
+console.log("[quiz] v3 loaded");
 
-const CEREBRAS_URL = "https://api.cerebras.ai/v1/chat/completions";
-// Set CEREBRAS_MODEL in .env if this model name is retired by Cerebras
-const CEREBRAS_MODEL = process.env.CEREBRAS_MODEL || "llama-3.3-70b";
+const ALOC_TOKEN = process.env.ALOC_ACCESS_TOKEN || "";
+const ALOC_URL = "https://questions.aloc.com.ng/api/v2/q";
+const SDASH_TOKEN = process.env.SDASH_ACCESS_TOKEN || "";
+const SDASH_URL = "https://sdashapi.com/api/v1/q";
 
 const CACHE_DIR = path.join(process.cwd(), "cache");
 const LEADERBOARD_FILE = path.join(CACHE_DIR, "leaderboard.json");
 
-/* ------------------------------------------------------------------ */
-/*  1. ALOC subjects (served by the ALOC API)                          */
-/* ------------------------------------------------------------------ */
-const AVAILABLE_SUBJECTS = [
-    "english", "mathematics", "commerce", "accounting", "biology",
-    "physics", "chemistry", "englishlit", "government", "crk",
-    "geography", "economics", "irk", "civiledu", "insurance",
-    "currentaffairs", "history"
-];
+const MAX_QUESTIONS_PER_SESSION = 100; // protects the free services
+const NEXT_DELAY_MS = 1500;
+
+const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /* ------------------------------------------------------------------ */
-/*  2. AI subjects (generated through the Cerebras API with axios)     */
-/*     def(label, "focus topic | focus topic | ...")                   */
+/*  Free AI providers (no paid key needed)                             */
+/*  Optional .env overrides: AI_API_URL / AI_API_KEY / AI_MODEL        */
+/*  and POLLINATIONS_API_KEY                                           */
 /* ------------------------------------------------------------------ */
+function getProviders() {
+    const list = [];
+    if (process.env.AI_API_URL) {
+        list.push({
+            name: "custom",
+            url: process.env.AI_API_URL,
+            model: process.env.AI_MODEL || "gpt-4o-mini",
+            key: process.env.AI_API_KEY
+        });
+    }
+    list.push({
+        name: "pollinations",
+        url: "https://text.pollinations.ai/openai",
+        model: "openai",
+        key: process.env.POLLINATIONS_API_KEY
+    });
+    list.push({
+        name: "pollinations-gen",
+        url: "https://gen.pollinations.ai/v1/chat/completions",
+        model: "openai",
+        key: process.env.POLLINATIONS_API_KEY
+    });
+    return list;
+}
+
 const def = (label, topics) => ({
     label,
     topics: topics.split("|").map(t => t.trim())
 });
 
-// University courses (from the course list PDF)
+/* ------------------------------------------------------------------ */
+/*  Exam subjects (ALOC / Sdash first, AI as the safety net)           */
+/* ------------------------------------------------------------------ */
+const EXAM_SUBJECTS = {
+    english: def("English Language", "grammar and sentence structure|vocabulary, synonyms and antonyms|lexis and structure|comprehension|oral English|figures of speech"),
+    mathematics: def("Mathematics", "algebra and equations|geometry and mensuration|trigonometry|statistics and probability|number bases and indices|calculus basics"),
+    commerce: def("Commerce", "trade and distribution|banking and insurance|business documents|advertising and marketing|transport and warehousing|business organisations"),
+    accounting: def("Principles of Accounts", "ledgers and trial balance|final accounts|bank reconciliation|depreciation|partnership accounts|control accounts"),
+    biology: def("Biology", "cell biology|genetics and heredity|ecology|human physiology|plant biology|classification and evolution"),
+    physics: def("Physics", "mechanics and motion|heat and thermodynamics|waves and optics|electricity and magnetism|atomic and nuclear physics|measurements"),
+    chemistry: def("Chemistry", "atomic structure and bonding|stoichiometry and the mole concept|acids, bases and salts|electrochemistry|organic chemistry|rates and equilibrium"),
+    englishlit: def("Literature in English", "prose, drama and poetry terms|literary devices|plot and character|themes in set texts|figures of speech"),
+    government: def("Government", "constitution and democracy|arms of government|political ideologies|elections and parties|international organisations|citizenship"),
+    crk: def("Christian Religious Knowledge", "Old Testament narratives|the life and teachings of Jesus|the early church|Christian living and ethics|parables and miracles"),
+    geography: def("Geography", "map reading and scale|climate and weather|landforms and rocks|population and settlement|agriculture and industry|vegetation and soils"),
+    economics: def("Economics", "demand and supply|national income|money and banking|public finance|production and cost|international trade"),
+    irk: def("Islamic Religious Knowledge", "the Quran and its teachings|the Prophet's life|pillars of Islam|Islamic law and ethics|early Islamic history"),
+    civiledu: def("Civic Education", "citizenship and rights|democracy and the rule of law|national values|duties and responsibilities|the constitution|public service"),
+    insurance: def("Insurance", "principles of insurance|types of insurance|claims and premiums|reinsurance|risk management"),
+    currentaffairs: def("Current Affairs", "African politics and organisations|world organisations (UN, AU)|science and technology news|economy and development|sports and culture"),
+    history: def("History", "pre-colonial Africa|colonial rule and independence|world wars|African nationalism|empires and kingdoms|post-independence history")
+};
+
+const AVAILABLE_SUBJECTS = Object.keys(EXAM_SUBJECTS);
+
+/* ------------------------------------------------------------------ */
+/*  University courses                                                 */
+/* ------------------------------------------------------------------ */
 const COURSES = {
     // ---- Year 1 ----
     cs130: def("CS 130 - Software Development", "software development life cycle models|version control and branching|testing strategies and test coverage|requirements and UML basics|debugging and code refactoring|algorithm design and flowcharts"),
@@ -41,7 +90,6 @@ const COURSES = {
     la111: def("LA 111 - Communication Skills", "academic writing and referencing|report and memo structure|grammar and sentence construction|oral presentation skills|summary and comprehension|plagiarism and citation styles"),
     cs150: def("CS 150 - Introduction to Programming Fundamentals", "variables, types and operators|control flow and loops|functions and recursion|arrays and strings|pointers basics|output prediction of tricky snippets|pattern printing logic"),
     ph110: def("PH 110 - Physics", "kinematics and projectile motion|Newton's laws and friction|work, energy and power|momentum and collisions|waves and sound|electricity and circuits|heat and thermodynamics"),
-
     // ---- Year 2 ----
     ph212: def("PH 212 - Physics", "electromagnetism and Faraday's law|AC circuits and impedance|optics and interference|modern physics and quantum basics|semiconductors|oscillations and simple harmonic motion"),
     cs225: def("CS 225 - Operating Systems and Resource Management", "process scheduling algorithms (compute waiting times)|deadlock detection and avoidance (Banker's algorithm)|paging and page replacement (FIFO, LRU, Optimal)|synchronization, semaphores and race conditions|file systems and disk scheduling|virtual memory and thrashing|threads vs processes"),
@@ -51,7 +99,6 @@ const COURSES = {
     cs235: def("CS 235 - Database Systems", "normalization (1NF to BCNF) and functional dependencies|SQL joins, subqueries and aggregation|ER modelling and mapping to relations|transactions and ACID properties|concurrency control and locking|indexing and B-trees|relational algebra"),
     ma210: def("MA 210 - Engineering Mathematics", "ordinary differential equations|Laplace transforms|Fourier series|partial derivatives and multiple integrals|vector calculus|linear algebra and eigenvalues|power series solutions"),
     cs220: def("CS 220 - Computer Architecture and Organization", "instruction cycle and addressing modes|pipelining hazards and speedup|cache mapping and hit ratio calculations|memory hierarchy and virtual memory|RISC vs CISC|bus structures and I/O interfacing|assembly language tracing|performance (CPI, MIPS, Amdahl's law)"),
-
     // ---- Year 3 ----
     cs361: def("CS 361 - Introduction to Web Programming", "HTML semantics and forms|CSS box model, flexbox and specificity|JavaScript DOM and events|HTTP methods and status codes|client vs server-side programming|cookies, sessions and web security basics|REST and JSON"),
     cs351: def("CS 351 - Numerical Analysis", "root finding (bisection, Newton-Raphson, secant)|interpolation (Lagrange, Newton)|numerical integration (trapezoidal, Simpson)|solving linear systems (Gauss, LU, Jacobi)|error analysis and convergence|numerical ODE methods (Euler, Runge-Kutta)"),
@@ -60,7 +107,6 @@ const COURSES = {
     cs320: def("CS 320 - Computer Communication and Parallel Processing", "OSI and TCP/IP layers|IP addressing and subnetting calculations|routing algorithms|TCP congestion and flow control|Flynn's taxonomy|speedup and Amdahl's law|parallel programming models|error detection (CRC, parity)"),
     ma320: def("MA 320 - Statistics", "probability rules and Bayes' theorem|discrete and continuous distributions|hypothesis testing|confidence intervals|regression and correlation|sampling distributions and the central limit theorem|ANOVA"),
     cs345: def("CS 345 - Compiler Construction and Theory of Automata", "regular expressions and DFA/NFA conversion|context-free grammars and ambiguity|LL(1) and LR parsing tables|FIRST and FOLLOW sets|pumping lemma|Turing machines and decidability|lexical analysis|intermediate code generation and optimization"),
-
     // ---- Year 4 ----
     cs473: def("CS 473 - Human Computer Interface", "usability heuristics (Nielsen)|Fitts's law and Hick's law|user-centred design process|prototyping and evaluation methods|accessibility|interaction design principles|cognitive models"),
     cs445: def("CS 445 - Computer Security", "symmetric vs asymmetric cryptography|RSA calculations|hashing and digital signatures|SQL injection, XSS and CSRF|authentication and access control models|firewalls, IDS and network attacks|malware types|PKI and TLS"),
@@ -74,7 +120,9 @@ const COURSES = {
     cs460: def("CS 460 - Internet Technologies", "DNS, HTTP and email protocols|web servers and application architectures|REST, SOAP and web services|CDNs and caching|cloud computing models|web security and HTTPS|client-server vs peer-to-peer")
 };
 
-// W3Schools topics
+/* ------------------------------------------------------------------ */
+/*  W3Schools topics                                                   */
+/* ------------------------------------------------------------------ */
 const W3 = {
     html: def("HTML", "semantic elements|forms and input validation|accessibility attributes|meta tags and SEO|HTML5 APIs|tables and iframes"),
     css: def("CSS", "specificity and cascade|flexbox and grid|positioning and stacking context|box model and margin collapse|selectors and pseudo-classes|animations and transitions|responsive design"),
@@ -120,18 +168,28 @@ const W3 = {
     aws: def("AWS Cloud", "EC2, S3 and storage classes|IAM policies|VPC and networking|load balancing and auto scaling|serverless (Lambda)|shared responsibility model")
 };
 
-// Everything the AI can generate, keyed by what the user types
+// Courses and W3 topics together (AI-generated, hard)
 const AI_SUBJECTS = { ...COURSES, ...W3 };
 
-// Shortcuts people are likely to type
 const ALIASES = {
     js: "javascript", ts: "typescript", node: "nodejs", "c++": "cpp",
     "c#": "csharp", postgres: "postgresql", mongo: "mongodb", py: "python",
     ds: "dsa", algorithms: "dsa", security: "cybersecurity", golang: "go"
 };
 
+const STOP_WORDS = ["stop", "end", "close", "exit", "quit"];
+
+// Open Trivia DB categories used only as a last-resort fallback
+// 17 = Science & Nature, 18 = Computers, 19 = Mathematics
+const TRIVIA_CATEGORY = {
+    ma110: 19, ma210: 19, ma320: 19, statistics: 19, cs351: 19,
+    ph110: 17, ph212: 17
+};
+
+const labelOf = key => (AI_SUBJECTS[key] || EXAM_SUBJECTS[key]).label;
+
 /* ------------------------------------------------------------------ */
-/*  Leaderboard                                                        */
+/*  Leaderboard (all-time) and quiz sessions (per chat)                */
 /* ------------------------------------------------------------------ */
 function ensureCacheDir() {
     if (!fs.existsSync(CACHE_DIR)) {
@@ -142,15 +200,13 @@ function ensureCacheDir() {
 function loadLeaderboard() {
     ensureCacheDir();
     try {
-        const data = fs.readFileSync(LEADERBOARD_FILE, "utf8");
-        const rawData = JSON.parse(data);
+        const rawData = JSON.parse(fs.readFileSync(LEADERBOARD_FILE, "utf8"));
         const finalData = {};
         for (const id in rawData) {
-            if (typeof rawData[id] === "number") {
-                finalData[id] = { score: rawData[id], name: id };
-            } else {
-                finalData[id] = rawData[id];
-            }
+            finalData[id] =
+                typeof rawData[id] === "number"
+                    ? { score: rawData[id], name: id }
+                    : rawData[id];
         }
         return finalData;
     } catch (error) {
@@ -171,19 +227,26 @@ function saveLeaderboard(currentLeaderboard) {
 
 let leaderboard = loadLeaderboard();
 
+const sessions = new Map(); // chat id -> running quiz
+const questions = new Map(); // message id -> question state
+
+function pruneOld() {
+    const cutoff = Date.now() - 6 * 3600 * 1000;
+    for (const [id, s] of sessions) {
+        if (s.startedAt < cutoff) sessions.delete(id);
+    }
+    for (const [id, q] of questions) {
+        if (q.createdAt < cutoff) {
+            questions.delete(id);
+            try { global.client.replies.delete(id); } catch (e) {}
+        }
+    }
+}
+
 /* ------------------------------------------------------------------ */
-/*  AI question generation (axios -> Cerebras REST API)                */
+/*  Question sources                                                   */
 /* ------------------------------------------------------------------ */
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
-
-const QUESTION_STYLES = [
-    "a code or output tracing question (include a short snippet in triple backticks) where the answer is not obvious",
-    "a calculation-based question that needs several steps",
-    "an edge-case or 'what goes wrong' question",
-    "a conceptual question that distinguishes two easily confused ideas",
-    "an analysis question comparing trade-offs",
-    "a 'which statement is FALSE' question with subtle wrong statements"
-];
 
 function shuffle(arr) {
     const a = [...arr];
@@ -194,17 +257,61 @@ function shuffle(arr) {
     return a;
 }
 
+function cleanText(s) {
+    return String(s ?? "")
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<[^>]*>/g, "")
+        .replace(/&nbsp;/g, " ")
+        .replace(/&amp;/g, "&")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .trim();
+}
+
+// ---- ALOC / Sdash (past questions) ----
+function normalizeApiQuestion(raw, source) {
+    let q = raw;
+    if (Array.isArray(q)) q = q[0];
+    if (!q?.question || !q.option || !q.answer) {
+        throw new Error("Unexpected response shape");
+    }
+
+    const option = {};
+    for (const key of ["a", "b", "c", "d", "e"]) {
+        const value = q.option[key] ?? q.option[key.toUpperCase()];
+        if (value) option[key] = cleanText(value);
+    }
+
+    const answer = String(q.answer).trim().toLowerCase();
+    if (Object.keys(option).length < 2 || !option[answer]) {
+        throw new Error("Answer does not match the options");
+    }
+
+    return { question: cleanText(q.question), option, answer, source };
+}
+
+async function fetchFromApi(url, token, params, source) {
+    const { data } = await axios.get(url, {
+        params,
+        headers: { AccessToken: token, Accept: "application/json" },
+        timeout: 20000
+    });
+    return normalizeApiQuestion(data?.data, source);
+}
+
+// ---- AI (free providers) ----
 function parseJsonLoose(text) {
     try {
         return JSON.parse(text);
-    } catch {
+    } catch (_e) {
         const match = text.match(/\{[\s\S]*\}/);
         if (!match) throw new Error("No JSON found in AI response");
         return JSON.parse(match[0]);
     }
 }
 
-// Validates the AI output and shuffles options so the answer is not always A or B
 function normalizeQuestion(raw) {
     if (!raw?.question || !raw?.option || !raw?.answer) {
         throw new Error("Incomplete question from AI");
@@ -226,86 +333,188 @@ function normalizeQuestion(raw) {
     const option = {};
     let answer = "";
     shuffled.forEach((entry, i) => {
-        const newKey = keys[i];
-        option[newKey] = entry.text;
-        if (entry.key === answerKey) answer = newKey;
+        option[keys[i]] = entry.text;
+        if (entry.key === answerKey) answer = keys[i];
     });
 
-    return { question: raw.question.trim(), option, answer };
+    return { question: String(raw.question).trim(), option, answer, source: "ai" };
 }
 
-async function generateHardQuestion(subjectKey) {
-    const apiKey = process.env.CEREBRAS_API_KEY;
-    if (!apiKey) throw new Error("CEREBRAS_API_KEY is not set in .env");
+const QUESTION_STYLES = [
+    "a code or output tracing question (include a short snippet in triple backticks) where the answer is not obvious",
+    "a calculation-based question that needs several steps",
+    "an edge-case or 'what goes wrong' question",
+    "a conceptual question that distinguishes two easily confused ideas",
+    "an analysis question comparing trade-offs",
+    "a 'which statement is FALSE' question with subtle wrong statements"
+];
 
-    const subject = AI_SUBJECTS[subjectKey];
-    const focus = pick(subject.topics);
-    const style = pick(QUESTION_STYLES);
+const EXAM_STYLES = [
+    "a straightforward recall question",
+    "a short calculation or application question",
+    "a question that tests understanding of a definition",
+    "a 'which of the following is NOT' question",
+    "a question about cause and effect"
+];
 
-    const prompt = `Write ONE very hard multiple-choice question for a university-level exam.
+function buildPrompt(subject, focus, examMode) {
+    const intro = examMode
+        ? "Write ONE multiple-choice question in the style of secondary-school final exams (WASSCE / UTME / ECZ), moderately hard."
+        : "Write ONE very hard multiple-choice question for a university-level exam.";
+    const style = pick(examMode ? EXAM_STYLES : QUESTION_STYLES);
+    const difficulty = examMode
+        ? "- Difficulty: moderately hard, clear and fair, with one answer that is definitely correct."
+        : "- Difficulty: hard. A student who only skimmed the notes should get it wrong.";
+
+    return `${intro}
 
 Subject: ${subject.label}
 Focus topic: ${focus}
 Style: ${style}
 
 Rules:
-- Difficulty: hard. A student who only skimmed the notes should get it wrong.
+${difficulty}
 - Exactly 4 options (a, b, c, d) and exactly one correct answer.
 - All wrong options must be plausible and reflect common mistakes.
 - If you include code, put it in triple backticks and make sure the output or behaviour is correct. Double-check any calculation.
 - Do not mention the answer or explain it inside the question.
 - Random seed for variety: ${Math.floor(Math.random() * 100000)}
 
-Return ONLY this JSON object and nothing else:
+Return ONLY this JSON object and nothing else (no markdown fences, no commentary):
 {
   "question": "question text",
   "option": { "a": "...", "b": "...", "c": "...", "d": "..." },
   "answer": "a"
 }`;
+}
+
+async function callProvider(provider, prompt) {
+    const headers = { "Content-Type": "application/json" };
+    if (provider.key) headers.Authorization = `Bearer ${provider.key}`;
 
     const { data } = await axios.post(
-        CEREBRAS_URL,
+        provider.url,
         {
-            model: CEREBRAS_MODEL,
+            model: provider.model,
             messages: [
                 {
                     role: "system",
                     content:
-                        "You are a strict university examiner who writes difficult, unambiguous multiple-choice questions with exactly one correct answer. You reply with valid JSON only."
+                        "You are a strict examiner who writes clear multiple-choice questions with exactly one correct answer. You reply with a single valid JSON object only."
                 },
                 { role: "user", content: prompt }
             ],
             temperature: 0.8,
-            max_tokens: 800,
-            response_format: { type: "json_object" }
+            seed: Math.floor(Math.random() * 1000000)
         },
-        {
-            headers: {
-                Authorization: `Bearer ${apiKey}`,
-                "Content-Type": "application/json"
-            },
-            timeout: 30000
-        }
+        { headers, timeout: 45000 }
     );
 
-    const content = data?.choices?.[0]?.message?.content;
+    const content =
+        typeof data === "string" ? data : data?.choices?.[0]?.message?.content;
     if (!content) throw new Error("Empty AI response");
 
     return normalizeQuestion(parseJsonLoose(content));
 }
 
-// Tries up to 3 times because the AI occasionally returns bad JSON
-async function generateWithRetry(subjectKey, tries = 3) {
-    let lastError;
-    for (let i = 0; i < tries; i++) {
-        try {
-            return await generateHardQuestion(subjectKey);
-        } catch (err) {
-            lastError = err;
-            console.error(`Quiz AI attempt ${i + 1} failed:`, err.response?.data || err.message);
+// ---- Open Trivia DB (last resort for courses and W3 topics) ----
+async function fetchTriviaFallback(subjectKey) {
+    const category = TRIVIA_CATEGORY[subjectKey] || 18;
+    const { data } = await axios.get("https://opentdb.com/api.php", {
+        params: {
+            amount: 1,
+            category,
+            difficulty: "hard",
+            type: "multiple",
+            encode: "url3986"
+        },
+        timeout: 10000
+    });
+
+    if (data?.response_code !== 0 || !data.results?.length) {
+        throw new Error("No trivia available");
+    }
+
+    const r = data.results[0];
+    const dec = s => decodeURIComponent(s);
+    const correct = dec(r.correct_answer);
+    const all = shuffle([correct, ...r.incorrect_answers.map(dec)]);
+
+    const keys = ["a", "b", "c", "d"];
+    const option = {};
+    let answer = "";
+    all.slice(0, 4).forEach((text, i) => {
+        option[keys[i]] = text;
+        if (text === correct) answer = keys[i];
+    });
+
+    return { question: dec(r.question), option, answer, source: "trivia" };
+}
+
+async function generateQuestion(subjectKey, topicHint) {
+    const examMode = has(EXAM_SUBJECTS, subjectKey);
+    const subject = examMode ? EXAM_SUBJECTS[subjectKey] : AI_SUBJECTS[subjectKey];
+    const providers = getProviders();
+
+    for (let round = 0; round < 2; round++) {
+        if (round > 0) await sleep(3000);
+        for (const provider of providers) {
+            try {
+                const focus = topicHint || pick(subject.topics);
+                return await callProvider(provider, buildPrompt(subject, focus, examMode));
+            } catch (err) {
+                console.error(
+                    `[quiz] AI (${provider.name}) failed:`,
+                    err.response?.status || "",
+                    err.response?.data?.error || err.message
+                );
+            }
         }
     }
-    throw lastError;
+
+    if (!examMode) return await fetchTriviaFallback(subjectKey);
+    throw new Error("No question source worked");
+}
+
+// Exam subjects: ALOC, then Sdash, then AI
+async function getExamQuestion(subject, type, year) {
+    const params = { subject };
+    if (type) params.type = type;
+    if (year) params.year = year;
+
+    if (ALOC_TOKEN) {
+        try {
+            return await fetchFromApi(ALOC_URL, ALOC_TOKEN, params, "aloc");
+        } catch (err) {
+            console.error(
+                "[quiz] ALOC failed:",
+                err.response?.status || "",
+                err.response?.data?.message || err.message
+            );
+        }
+    } else {
+        console.log("[quiz] ALOC_ACCESS_TOKEN is empty, skipping ALOC");
+    }
+
+    if (SDASH_TOKEN) {
+        try {
+            return await fetchFromApi(SDASH_URL, SDASH_TOKEN, params, "sdash");
+        } catch (err) {
+            console.error(
+                "[quiz] Sdash failed:",
+                err.response?.status || "",
+                err.response?.data?.message || err.message
+            );
+        }
+    }
+
+    return await generateQuestion(subject, "");
+}
+
+function fetchNext(session) {
+    return has(AI_SUBJECTS, session.subject)
+        ? generateQuestion(session.subject, session.topic)
+        : getExamQuestion(session.subject, session.type, session.year);
 }
 
 /* ------------------------------------------------------------------ */
@@ -313,7 +522,10 @@ async function generateWithRetry(subjectKey, tries = 3) {
 /* ------------------------------------------------------------------ */
 function getHelpMessage(page) {
     if (page === "main") return panel("Quiz / Guide", [
-        "Start: !quiz <subject> [type] [year]", "Example: !quiz chemistry", "Scores: !quiz leaderboard", "",
+        "Start: !quiz <subject> [type] [year]", "Example: !quiz chemistry",
+        "The quiz keeps sending questions after each answer.",
+        "Stop it with: !quiz stop",
+        "Scores: !quiz leaderboard", "",
         "*Subject sample*", ...AVAILABLE_SUBJECTS.slice(0, 10).map(s => "!quiz " + s), "",
         "Exam subjects: !quiz",
         "University courses: !quiz courses",
@@ -327,7 +539,7 @@ function getHelpMessage(page) {
         "YEAR     Four digits, for example 2010", "",
         "!quiz physics utme", "!quiz biology wassce 2010", "",
         "COURSES AND W3 TOPICS",
-        "Add a topic word to focus the question:",
+        "Add a topic word to focus the questions:",
         "!quiz cs250 pointers", "!quiz python decorators", "",
         "Back: !quiz help main"
     ]);
@@ -340,13 +552,13 @@ function coursesMenu() {
         ...codes.map(c => `!quiz ${c}  ·  ${COURSES[c].label}`),
         ""
     ];
-    const keys = Object.keys(COURSES);
     return panel("Quiz / Courses", [
-        ...group("Year 1", keys.filter(k => ["cs130", "cs120", "ma110", "la111", "cs150", "ph110"].includes(k))),
-        ...group("Year 2", keys.filter(k => ["ph212", "cs225", "cs250", "cs270", "cs230", "cs235", "ma210", "cs220"].includes(k))),
-        ...group("Year 3", keys.filter(k => ["cs361", "cs351", "cs350", "cs301", "cs320", "ma320", "cs345"].includes(k))),
-        ...group("Year 4", keys.filter(k => ["cs473", "cs445", "cs480", "mg411", "cs422", "cs432", "cs400", "cs453", "cs471", "cs460"].includes(k))),
-        "Optional topic: !quiz cs250 pointers"
+        ...group("Year 1", ["cs130", "cs120", "ma110", "la111", "cs150", "ph110"]),
+        ...group("Year 2", ["ph212", "cs225", "cs250", "cs270", "cs230", "cs235", "ma210", "cs220"]),
+        ...group("Year 3", ["cs361", "cs351", "cs350", "cs301", "cs320", "ma320", "cs345"]),
+        ...group("Year 4", ["cs473", "cs445", "cs480", "mg411", "cs422", "cs432", "cs400", "cs453", "cs471", "cs460"]),
+        "Optional topic: !quiz cs250 pointers",
+        "Stop a running quiz: !quiz stop"
     ]);
 }
 
@@ -355,21 +567,107 @@ function w3Menu() {
         ...Object.keys(W3).map(k => `!quiz ${k}  ·  ${W3[k].label}`),
         "",
         "Shortcuts: js, ts, node, c++, c#, py",
-        "Optional topic: !quiz python decorators"
+        "Optional topic: !quiz python decorators",
+        "Stop a running quiz: !quiz stop"
     ]);
 }
 
 function mainMenu() {
     return panel("Quiz / Subjects", [
-        "*Exam subjects (ALOC)*",
+        "*Exam subjects*",
         AVAILABLE_SUBJECTS.map(s => `• ${s}`).join("\n"), "",
         "*More*",
         "!quiz courses  ·  all university courses",
         "!quiz w3  ·  all W3Schools topics", "",
         "!quiz <subject> [type] [year]",
         "Example: !quiz chemistry utme 2010",
+        "Questions keep coming until you send: !quiz stop",
         "Guide: !quiz help"
     ]);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Sending questions and ending quizzes                               */
+/* ------------------------------------------------------------------ */
+async function postQuestion(sock, threadID, session, qd) {
+    session.count++;
+
+    const options = [];
+    let correctKey = "";
+    let correctText = "";
+    for (const key of ["a", "b", "c", "d", "e"]) {
+        if (qd.option[key]) {
+            options.push(qd.option[key]);
+            if (key === qd.answer) {
+                correctKey = key.toUpperCase();
+                correctText = qd.option[key];
+            }
+        }
+    }
+    if (!correctKey) throw new Error("Invalid answer mapping");
+
+    const isAi = has(AI_SUBJECTS, session.subject);
+    let tag = "";
+    if (qd.source === "trivia") tag = " | General trivia (hard)";
+    else if (qd.source === "ai") tag = isAi ? " | Level: HARD" : " | AI-generated";
+
+    const info =
+        `Subject: ${labelOf(session.subject)}` +
+        (session.type ? ` | Type: ${session.type.toUpperCase()}` : "") +
+        (session.year ? ` | Year: ${session.year}` : "") +
+        tag +
+        ` | Q${session.count}`;
+
+    const text = panel("Quiz / Question", [
+        info, "", qd.question, "",
+        ...options.map((opt, i) => `${String.fromCharCode(65 + i)}. ${opt}`), "",
+        "Reply to this question with " +
+            options.map((_, i) => "!" + String.fromCharCode(65 + i)).join(", ") + ".",
+        "Stop the quiz: !quiz stop"
+    ], "Josh System · Study console");
+
+    const sent = await sock.sendMessage(threadID, { text });
+    const id = sent.key.id;
+    session.lastId = id;
+
+    questions.set(id, {
+        id,
+        threadID,
+        correctAnswerKey: correctKey,
+        correctAnswerText: correctText,
+        optionCount: options.length,
+        answered: false,
+        createdAt: Date.now()
+    });
+
+    global.client.replies.set(id, {
+        id,
+        commandName: "quiz",
+        correctAnswerKey: correctKey,
+        correctAnswerText: correctText,
+        options
+    });
+}
+
+function summaryPanel(session, title = "Quiz / Finished") {
+    const players = Object.values(session.scores)
+        .sort((a, b) => b.correct - a.correct || a.total - b.total)
+        .slice(0, 5);
+
+    const lines = [
+        `SUBJECT    ${labelOf(session.subject)}`,
+        `QUESTIONS  ${session.count}`,
+        `ANSWERED   ${session.answered}`,
+        `CORRECT    ${session.correct}`
+    ];
+    if (players.length) {
+        lines.push("", "*Players*");
+        players.forEach((p, i) =>
+            lines.push(`#${i + 1} ${String(p.name).substring(0, 20)}: ${p.correct}/${p.total}`)
+        );
+    }
+    lines.push("", "Start again: !quiz <subject>");
+    return panel(title, lines);
 }
 
 /* ------------------------------------------------------------------ */
@@ -379,8 +677,8 @@ export default {
     config: {
         name: "quiz",
         description:
-            "Quiz game: ALOC exam subjects, university CS courses and W3Schools topics (hard AI questions).",
-        usage: "quiz <subject> [type|topic] [year] | quiz courses | quiz w3 | quiz leaderboard",
+            "Quiz game: exam subjects, university CS courses and W3Schools topics. Keeps asking until you stop it.",
+        usage: "quiz <subject> [type|topic] [year] | quiz stop | quiz courses | quiz w3 | quiz leaderboard",
         aliase: ["trivia", "game"],
         role: 0,
         category: "games"
@@ -390,6 +688,17 @@ export default {
         try {
             let commandArg = args[0] ? args[0].toLowerCase() : null;
             if (commandArg && ALIASES[commandArg]) commandArg = ALIASES[commandArg];
+
+            if (commandArg && STOP_WORDS.includes(commandArg)) {
+                const session = sessions.get(threadID);
+                if (!session) {
+                    return await sock.sendMessage(threadID, {
+                        text: "No quiz is running here. Start one with !quiz <subject>."
+                    });
+                }
+                sessions.delete(threadID);
+                return await sock.sendMessage(threadID, { text: summaryPanel(session) });
+            }
 
             if (commandArg === "leaderboard") {
                 const scores = Object.values(leaderboard)
@@ -403,10 +712,9 @@ export default {
                 }
 
                 const leaderboardText = scores
-                    .map((entry, index) => {
-                        const name = entry.name.substring(0, 20);
-                        return `#${index + 1} | ${name}: ${entry.score} points`;
-                    })
+                    .map((entry, index) =>
+                        `#${index + 1} | ${String(entry.name).substring(0, 20)}: ${entry.score} points`
+                    )
                     .join("\n");
 
                 return await sock.sendMessage(threadID, {
@@ -432,173 +740,150 @@ export default {
             }
 
             const subject = commandArg;
-            const isAiSubject = Object.prototype.hasOwnProperty.call(AI_SUBJECTS, subject);
+            const isAi = has(AI_SUBJECTS, subject);
+            const isExam = has(EXAM_SUBJECTS, subject);
 
-            if (!isAiSubject && !AVAILABLE_SUBJECTS.includes(subject)) {
+            if (!isAi && !isExam) {
                 return await sock.sendMessage(threadID, {
                     text: `Subject "${subject}" is not valid. Use !quiz, !quiz courses or !quiz w3 to see what's available.`
                 });
             }
 
-            let questionData = null;
-            let apiSubject = "";
             let type = null;
             let year = null;
+            let topic = "";
 
-            if (isAiSubject) {
-                // Optional topic words, e.g. "!quiz cs250 pointers"
-                const topicHint = args.slice(1).join(" ").trim();
-                if (topicHint) {
-                    AI_SUBJECTS[subject] = {
-                        ...AI_SUBJECTS[subject],
-                        topics: [topicHint]
-                    };
-                }
-
-                await sock.sendMessage(threadID, {
-                    text: `🤖 Preparing a hard ${AI_SUBJECTS[subject].label} question...`
-                });
-
-                try {
-                    questionData = await generateWithRetry(subject);
-                } catch (aiError) {
-                    return await sock.sendMessage(threadID, {
-                        text: "❌ Couldn't generate a question right now. Check CEREBRAS_API_KEY in .env and try again."
-                    });
-                } finally {
-                    // Restore the topic list if a custom topic was used
-                    if (topicHint) {
-                        AI_SUBJECTS[subject] =
-                            COURSES[subject] || W3[subject];
-                    }
-                }
-                apiSubject = AI_SUBJECTS[subject].label;
+            if (isAi) {
+                topic = args.slice(1).join(" ").trim();
             } else {
                 if (args.length > 1) {
-                    if (!isNaN(parseInt(args[1])) && args[1].length === 4) {
-                        year = args[1];
-                    } else {
-                        type = args[1].toLowerCase();
-                    }
+                    if (!isNaN(parseInt(args[1])) && args[1].length === 4) year = args[1];
+                    else type = args[1].toLowerCase();
                 }
                 if (args.length > 2) {
-                    if (!year && !isNaN(parseInt(args[2])) && args[2].length === 4) {
-                        year = args[2];
-                    } else if (!type) {
-                        type = args[2].toLowerCase();
-                    }
+                    if (!year && !isNaN(parseInt(args[2])) && args[2].length === 4) year = args[2];
+                    else if (!type) type = args[2].toLowerCase();
                 }
-
-                const params = { subject };
-                if (type) params.type = type;
-                if (year) params.year = year;
-
-                const { data: apiResponseRaw } = await axios.get(BASE_QUESTION_URL, {
-                    params,
-                    headers: {
-                        AccessToken: ACCESS_TOKEN,
-                        Accept: "application/json",
-                        "Content-Type": "application/json"
-                    }
-                });
-                questionData = apiResponseRaw.data || null;
-                apiSubject = apiResponseRaw.subject?.toUpperCase() || subject.toUpperCase();
             }
 
-            if (!questionData || !questionData.question) {
+            pruneOld();
+            const hadSession = sessions.has(threadID);
+            sessions.delete(threadID);
+
+            await sock.sendMessage(threadID, {
+                text:
+                    (hadSession ? "🔄 Restarting the quiz here.\n" : "") +
+                    `🤖 Starting a ${labelOf(subject)} quiz. Questions keep coming after each answer. Send !quiz stop to finish.`
+            });
+
+            const session = {
+                subject, type, year, topic,
+                count: 0, answered: 0, correct: 0,
+                scores: {}, lastId: null, startedAt: Date.now()
+            };
+
+            let first;
+            try {
+                first = await fetchNext(session);
+            } catch (genError) {
+                console.error("[quiz] could not get a first question:", genError.message);
                 return await sock.sendMessage(threadID, {
-                    text: "No questions found for the selected subject/parameters. Try a different type or year."
+                    text: "❌ Couldn't get a question right now. The free question services may be busy. Try again in a minute."
                 });
             }
 
-            const questionText = questionData.question;
-            const optionsObject = questionData.option;
-            const correctAnswerKey = questionData.answer.toUpperCase();
-
-            const optionsKeys = ["A", "B", "C", "D", "E"];
-            const options = [];
-            let correctText = "";
-
-            for (const key of optionsKeys) {
-                const optionValue = optionsObject[key.toLowerCase()];
-                if (optionValue) {
-                    options.push(optionValue);
-                    if (key === correctAnswerKey) correctText = optionValue;
-                }
-            }
-
-            if (!correctText) {
-                throw new Error("Invalid answer mapping from API response.");
-            }
-
-            const info = `Subject: ${apiSubject}${
-                type ? ` | Type: ${type.toUpperCase()}` : ""
-            }${year ? ` | Year: ${year}` : ""}${isAiSubject ? " | Level: HARD" : ""}`;
-
-            const questionFormatted = panel("Quiz / Question", [
-                info, "", questionText, "",
-                ...options.map((opt, i) => `${String.fromCharCode(65 + i)}. ${opt}`), "",
-                "Reply to this question with " + options.map((_, i) => "!" + String.fromCharCode(65 + i)).join(", ") + "."
-            ], "Josh System · Study console");
-
-            const sentMessage = await sock.sendMessage(threadID, {
-                text: questionFormatted
-            });
-
-            global.client.replies.set(sentMessage.key.id, {
-                id: sentMessage.key.id,
-                commandName: this.config.name,
-                correctAnswerKey,
-                correctAnswerText: correctText,
-                options
-            });
+            sessions.set(threadID, session);
+            await postQuestion(sock, threadID, session, first);
         } catch (error) {
-            console.error("Quiz Data Fetch Error:", error);
-            let errorText = "An error occurred while fetching quiz data.";
-
-            if (error.response?.status === 401) {
-                errorText =
-                    "❌ Unauthorized: Please ensure ALOC_ACCESS_TOKEN is set correctly in your .env.";
-            }
-
-            await sock.sendMessage(threadID, { text: errorText });
+            console.error("[quiz] error:", error);
+            await sock.sendMessage(threadID, {
+                text: "An error occurred while starting the quiz."
+            });
         }
     },
 
     async onReply({ sock, event, data, threadID, senderID, args }) {
-        const sender = senderID || threadID;
-        const { correctAnswerKey, correctAnswerText } = data;
+        const chatId = threadID || event.key.remoteJid;
+        const sender = senderID || chatId;
 
-        const replyAnswer = (
-            typeof args === "string" ? args.split(" ")[0] : args
-        ).toUpperCase();
-
-        const currentData = leaderboard[sender] || {
-            score: 0,
-            name: event.pushName || sender
-        };
-
-        if (replyAnswer === correctAnswerKey) {
-            currentData.score += 1;
-            currentData.name = event.pushName || currentData.name;
-            leaderboard[sender] = currentData;
-
-            await sock.sendMessage(threadID, {
-                text: panel("Quiz / Result", ["RESULT   CORRECT", `ANSWER   ${correctAnswerKey} · ${correctAnswerText}`, `SCORE    ${currentData.score}`])
+        const state = questions.get(data.id);
+        if (!state) {
+            return await sock.sendMessage(chatId, {
+                text: "That question has expired. Start a new quiz with !quiz <subject>."
             });
-        } else if (["A", "B", "C", "D", "E"].includes(replyAnswer)) {
-            currentData.name = event.pushName || currentData.name;
-            leaderboard[sender] = currentData;
-
-            await sock.sendMessage(threadID, {
-                text: panel("Quiz / Result", ["RESULT   INCORRECT", `ANSWER   ${correctAnswerKey} · ${correctAnswerText}`, `SCORE    ${currentData.score}`])
-            });
-        } else {
-            return await sock.sendMessage(threadID, {
-                text: "Invalid answer. Please reply with !A, !B, !C or !D."
+        }
+        if (state.answered) {
+            return await sock.sendMessage(chatId, {
+                text: "That question is already closed. Answer the newest question, or send !quiz stop."
             });
         }
 
+        const raw = Array.isArray(args)
+            ? args[0]
+            : String(args || "").trim().split(/\s+/)[0];
+        const replyAnswer = String(raw || "").replace(/^!/, "").toUpperCase();
+        const letters = ["A", "B", "C", "D", "E"].slice(0, state.optionCount);
+
+        if (!letters.includes(replyAnswer)) {
+            return await sock.sendMessage(chatId, {
+                text: `Invalid answer. Please reply with ${letters.map(l => "!" + l).join(", ")}.`
+            });
+        }
+
+        state.answered = true;
+
+        const isCorrect = replyAnswer === state.correctAnswerKey;
+        const name = event.pushName || sender;
+
+        const entry = leaderboard[sender] || { score: 0, name };
+        entry.name = event.pushName || entry.name;
+        if (isCorrect) entry.score += 1;
+        leaderboard[sender] = entry;
         saveLeaderboard(leaderboard);
+
+        const session = sessions.get(chatId);
+        if (session) {
+            session.answered++;
+            if (isCorrect) session.correct++;
+            const player = session.scores[sender] || { name, correct: 0, total: 0 };
+            player.name = name;
+            player.total++;
+            if (isCorrect) player.correct++;
+            session.scores[sender] = player;
+        }
+
+        await sock.sendMessage(chatId, {
+            text: panel("Quiz / Result", [
+                `RESULT   ${isCorrect ? "CORRECT" : "INCORRECT"}`,
+                `ANSWER   ${state.correctAnswerKey} · ${state.correctAnswerText}`,
+                `SCORE    ${entry.score}`,
+                session ? "Next question coming... (!quiz stop to finish)" : "Start a new quiz: !quiz <subject>"
+            ])
+        });
+
+        // Continue the quiz
+        if (!session || session.lastId !== state.id) return;
+
+        if (session.count >= MAX_QUESTIONS_PER_SESSION) {
+            sessions.delete(chatId);
+            return await sock.sendMessage(chatId, {
+                text: summaryPanel(session, "Quiz / Finished (limit reached)")
+            });
+        }
+
+        await sleep(NEXT_DELAY_MS);
+        if (sessions.get(chatId) !== session) return; // stopped meanwhile
+
+        try {
+            const next = await fetchNext(session);
+            if (sessions.get(chatId) !== session) return;
+            await postQuestion(sock, chatId, session, next);
+        } catch (error) {
+            console.error("[quiz] could not get the next question:", error.message);
+            sessions.delete(chatId);
+            await sock.sendMessage(chatId, {
+                text: "❌ Couldn't get the next question, so the quiz has ended.\n\n" + summaryPanel(session)
+            });
+        }
     }
 };
