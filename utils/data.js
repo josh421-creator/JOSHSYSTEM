@@ -1,6 +1,6 @@
 import path from "path";
 import fs from "node:fs";
-import sqlite3 from "sqlite3";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "url";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -17,7 +17,7 @@ const dataCache = {
 export async function initSQLite() {
     const dbPath = process.env.SQLITE_PATH || path.join(__dirname, "data", "data.sqlite");
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-    db = new sqlite3.Database(dbPath);
+    db = new DatabaseSync(dbPath);
 
     const tables = {
         userData: `CREATE TABLE IF NOT EXISTS userData (
@@ -50,21 +50,38 @@ async function loadAllTablesIntoCache() {
     dataCache.groupData = await loadTableFromDB("groupData");
 }
 
+// The built-in database only accepts null, numbers, text and binary.
+// This converts undefined and true/false so old code keeps working.
+function cleanParams(params) {
+    return params.map(p => {
+        if (p === undefined) return null;
+        if (typeof p === "boolean") return p ? 1 : 0;
+        return p;
+    });
+}
+
 function runSQL(sql, params = []) {
     return new Promise((resolve, reject) => {
-        db.run(sql, params, function (err) {
-            if (err) reject(err);
-            else resolve(this);
-        });
+        try {
+            const result = db.prepare(sql).run(...cleanParams(params));
+            resolve({
+                lastID: Number(result.lastInsertRowid),
+                changes: Number(result.changes)
+            });
+        } catch (err) {
+            reject(err);
+        }
     });
 }
 
 function allSQL(sql, params = []) {
     return new Promise((resolve, reject) => {
-        db.all(sql, params, (err, rows) => {
-            if (err) reject(err);
-            else resolve(rows);
-        });
+        try {
+            const rows = db.prepare(sql).all(...cleanParams(params));
+            resolve(rows.map(row => ({ ...row })));
+        } catch (err) {
+            reject(err);
+        }
     });
 }
 
@@ -240,4 +257,9 @@ export default {
     dataCache
 };
 
-export function close() { return new Promise((resolve, reject) => db ? db.close(e => e ? reject(e) : resolve()) : resolve()); }
+export function close() {
+    try {
+        if (db) db.close();
+    } catch (e) {}
+    return Promise.resolve();
+}

@@ -20,21 +20,43 @@ function validReply(name, input, data) {
  if(name==="checkers")return /^resign$|^[a-h][1-8]\s+[a-h][1-8]$/i.test(input);
  return true;
 }
+function trackSent(sock){
+ if(sock.__joshTracked||typeof sock.sendMessage!=="function")return;
+ sock.__joshTracked=true;
+ const original=sock.sendMessage.bind(sock);
+ sock.sendMessage=async(...parts)=>{
+  const result=await original(...parts);
+  const id=result?.key?.id;
+  if(id){
+   const sent=global.client.botSent||=new Set();
+   sent.add(id);
+   if(sent.size>3000)sent.delete(sent.values().next().value);
+  }
+  return result;
+ };
+}
 export default async function messageHandler({ font, sock, event, log, proto }) {
  const threadID=event.key.remoteJid;
  if(!threadID||threadID==="status@broadcast")return;
  const msg=event.message?.ephemeralMessage?.message||event.message?.viewOnceMessage?.message||event.message;
  if(!msg)return;
- const text=msg.conversation||msg.extendedTextMessage?.text||msg.imageMessage?.caption||msg.videoMessage?.caption||"";
- if(!text.startsWith("!"))return;
- const input=text.slice(1).trim();
- if(!input)return;
+ const text=msg.conversation||msg.extendedTextMessage?.text||msg.imageMessage?.caption||msg.videoMessage?.caption||msg.documentMessage?.caption||msg.documentWithCaptionMessage?.message?.documentMessage?.caption||"";
+ trackSent(sock);
+ const isCommandText=text.startsWith("!");
+ const hasMedia=Boolean(msg.imageMessage||msg.documentMessage||msg.audioMessage||msg.videoMessage||msg.stickerMessage||msg.documentWithCaptionMessage);
+ if(!isCommandText){
+  if(!text&&!hasMedia)return;
+  if(threadID.endsWith("@newsletter")||threadID.endsWith("@broadcast"))return;
+  const sentIds=global.client.botSent;
+  if(event.key.fromMe&&(sentIds?.has(event.key.id)||String(event.key.id||"").startsWith("3EB0")))return;
+ }
+ const input=isCommandText?text.slice(1).trim():"";
+ if(isCommandText&&!input)return;
  const [name,...args]=input.split(/\s+/),commandName=name.toLowerCase();
  const stanzaId=msg.extendedTextMessage?.contextInfo?.stanzaId;
  const pending=stanzaId&&global.client.replies.get(stanzaId);
- const command=global.client.commands.get(commandName)||global.client.aliases.get(commandName);
- // Unknown input is discarded before touching the database or sending anything.
- if(!command&&!pending?.commandName)return;
+ const command=isCommandText?(global.client.commands.get(commandName)||global.client.aliases.get(commandName)):undefined;
+ if(isCommandText&&!command&&!pending?.commandName)return;
  const myNumber=normalizeId(sock.user.id);
  const senderID=event.key.fromMe?(sock.user.lid?normalizeId(sock.user.lid)+"@lid":myNumber+"@s.whatsapp.net"):(event.key.participant||threadID);
  const account=global.client.accountSettings[myNumber]||{};
@@ -78,6 +100,10 @@ export default async function messageHandler({ font, sock, event, log, proto }) 
   if(global.client.config.whitelist.status&&!admin&&
    !global.client.config.whitelist.ids.some(id=>senderIds(context).has(normalizeId(id))))return;
   if(await db.isGroupBanned(threadID)&&command?.config.name!=="on")return;
+  if(!isCommandText){
+   await handleOnChat({...context,args:text});
+   return;
+  }
   if(pending?.commandName&&!command){
    const callback=global.client.commands.get(pending.commandName.toLowerCase());
    if(!callback||!await authorize(callback,context))return;

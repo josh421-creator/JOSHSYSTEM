@@ -61,6 +61,6 @@ export default async ({
             }
         }
     } catch (err) {
-        console.error(err);
+        console.error("[handleOnReply]", err.message);
     }
 };

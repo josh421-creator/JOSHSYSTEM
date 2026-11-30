@@ -49,7 +49,6 @@ async function startSession(sessionPath, isMain = false, number = "Main", retrie
       requested = true;
       await delay(1000);
       const code = await sock.requestPairingCode(process.env.PAIRING_NUMBER);
-      // Login codes belong only in the private host terminal.
       console.log(`[JOSH SYSTEM] WhatsApp pairing code: ${code}`);
       log.info("WhatsApp > Linked devices > Link a device > Link with phone number instead.");
      } else if (!process.env.PAIRING_NUMBER) {

@@ -4,6 +4,7 @@ import axios from "axios";
 export default {
     config: {
         name: "tod",
+        aliase: ["truthordare", "todgame"],
         description: "Play Truth or Dare.",
         category: "fun"
     },

@@ -37,7 +37,7 @@ export function usageText(command) {
 
 export function startupPanel({ version, modules, runtime = process.versions.node }) {
     return panel("🚀 Boot Console", [
-        `⚙️  BUILD    ${version}`,
+        `⚙️  BUILD    v${version}`,
         `🟢 RUNTIME  Node.js ${runtime}`,
         `📦 MODULES  ${modules} loaded`,
         "",
