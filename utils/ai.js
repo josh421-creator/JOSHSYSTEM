@@ -14,6 +14,8 @@ const GROQ = "https://api.groq.com/openai/v1";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
 export const groqKey = () => process.env.GROQ_API_KEY || "";
+export const cerebrasKey = () => process.env.CEREBRAS_API_KEY || "";
+export const ollamaUrl = () => (process.env.OLLAMA_URL || "").replace(/\/+$/, "");
 const list = (...items) => [...new Set(items.flat().filter(Boolean))];
 
 // Order matters: the first one that works is used.
@@ -71,59 +73,102 @@ const tidy = m =>
         ? { role: "assistant", content: m.content ?? "", ...(m.tool_calls?.length ? { tool_calls: m.tool_calls } : {}) }
         : m;
 
+async function completeOpenAICompat({ baseUrl, apiKey, model, messages, tools, maxTokens, temperature, timeout }) {
+    const body = {
+        model,
+        messages: messages.map(tidy),
+        temperature,
+        max_tokens: maxTokens,
+        ...(tools?.length ? { tools, tool_choice: "auto" } : {})
+    };
+    const headers = { "Content-Type": "application/json", ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) };
+    const { data } = await axios.post(`${baseUrl}/chat/completions`, body, { headers, timeout });
+    const choice = data?.choices?.[0];
+    const message = choice?.message;
+    if (!message || (!message.content && !message.tool_calls?.length)) throw new Error(`${model}: empty reply`);
+    return { message, model, finish: choice.finish_reason };
+}
+
 export async function complete({ messages, tools, kind = "text", maxTokens = 2048, temperature = 0.7, timeout = 60000 }) {
-    if (!groqKey()) throw new Error("GROQ_API_KEY is empty. Add it to .env");
-    const models = await candidates(kind);
-    if (!models.length) throw new Error(`No ${kind} model is available on this Groq key`);
-
     const failures = [];
-    for (const model of models) {
-        let extras = extrasFor(model);
-        for (let attempt = 0; attempt < 3; attempt++) {
-            try {
-                const body = {
-                    model,
-                    messages: messages.map(tidy),
-                    temperature,
-                    max_tokens: maxTokens,
-                    ...extras,
-                    ...(tools?.length ? { tools, tool_choice: "auto" } : {})
-                };
-                const { data } = await axios.post(`${GROQ}/chat/completions`, body, {
-                    headers: { "Content-Type": "application/json", Authorization: `Bearer ${groqKey()}` },
-                    timeout
-                });
-                const choice = data?.choices?.[0];
-                const message = choice?.message;
-                if (!message || (!message.content && !message.tool_calls?.length)) {
-                    failures.push(`${model}: empty reply`);
-                    break;
-                }
-                return { message, model, finish: choice.finish_reason };
-            } catch (error) {
-                const status = error.response?.status;
-                const detail = String(error.response?.data?.error?.message || error.message).slice(0, 160);
-                if (status === 401) throw new Error("Groq rejected the API key (401). Check GROQ_API_KEY in .env");
 
-                if (status === 429) {
-                    const seconds = Number(error.response?.headers?.["retry-after"] || 0);
-                    if (seconds > 0 && seconds <= 8 && attempt === 0) {
-                        await wait(seconds * 1000);
+    if (groqKey()) {
+        const models = await candidates(kind);
+        for (const model of models) {
+            let extras = extrasFor(model);
+            for (let attempt = 0; attempt < 3; attempt++) {
+                try {
+                    const body = {
+                        model,
+                        messages: messages.map(tidy),
+                        temperature,
+                        max_tokens: maxTokens,
+                        ...extras,
+                        ...(tools?.length ? { tools, tool_choice: "auto" } : {})
+                    };
+                    const { data } = await axios.post(`${GROQ}/chat/completions`, body, {
+                        headers: { "Content-Type": "application/json", Authorization: `Bearer ${groqKey()}` },
+                        timeout
+                    });
+                    const choice = data?.choices?.[0];
+                    const message = choice?.message;
+                    if (!message || (!message.content && !message.tool_calls?.length)) {
+                        failures.push(`${model}: empty reply`);
+                        break;
+                    }
+                    return { message, model, finish: choice.finish_reason };
+                } catch (error) {
+                    const status = error.response?.status;
+                    const detail = String(error.response?.data?.error?.message || error.message).slice(0, 160);
+                    if (status === 401) { failures.push("Groq 401: invalid GROQ_API_KEY"); break; }
+
+                    if (status === 429) {
+                        const seconds = Number(error.response?.headers?.["retry-after"] || 0);
+                        if (seconds > 0 && seconds <= 8 && attempt === 0) {
+                            await wait(seconds * 1000);
+                            continue;
+                        }
+                        failures.push(`${model}: rate limited`);
+                        break;
+                    }
+                    if (status === 400 && Object.keys(extras).length && !/model|tool/i.test(detail)) {
+                        extras = {};
                         continue;
                     }
-                    failures.push(`${model}: rate limited`);
+                    failures.push(`${model}: ${status || ""} ${detail}`);
                     break;
                 }
-                if (status === 400 && Object.keys(extras).length && !/model|tool/i.test(detail)) {
-                    extras = {}; // this model did not accept the extra setting, retry plain
-                    continue;
-                }
-                failures.push(`${model}: ${status || ""} ${detail}`);
-                break;
             }
         }
+    } else {
+        failures.push("GROQ_API_KEY not set");
     }
-    throw new Error(failures.join(" | ") || "AI request failed");
+
+    // Fallback 1: Cerebras (ultra-fast OpenAI-compatible API)
+    if (cerebrasKey() && kind !== "vision") {
+        for (const model of list(process.env.CEREBRAS_MODEL, "llama-3.3-70b", "qwen-3-32b")) {
+            try {
+                return await completeOpenAICompat({
+                    baseUrl: "https://api.cerebras.ai/v1", apiKey: cerebrasKey(), model,
+                    messages, tools, maxTokens, temperature, timeout
+                });
+            } catch (e) { failures.push(`cerebras/${model}: ${e.message.slice(0, 120)}`); }
+        }
+    }
+
+    // Fallback 2: Local Ollama / OpenAI-compatible endpoint
+    if (ollamaUrl()) {
+        const model = process.env.OLLAMA_MODEL || "llama3.2";
+        try {
+            return await completeOpenAICompat({
+                baseUrl: ollamaUrl().endsWith("/v1") ? ollamaUrl() : `${ollamaUrl()}/v1`,
+                apiKey: process.env.OLLAMA_API_KEY || "", model,
+                messages, tools: kind === "vision" ? undefined : tools, maxTokens, temperature, timeout
+            });
+        } catch (e) { failures.push(`ollama/${model}: ${e.message.slice(0, 120)}`); }
+    }
+
+    throw new Error(failures.join(" | ") || "AI request failed — set GROQ_API_KEY, CEREBRAS_API_KEY, or OLLAMA_URL in .env");
 }
 
 // Simple helper: one question in, text out.
@@ -487,8 +532,29 @@ async function wikiSearch(query) {
         .join("\n\n") || null;
 }
 
+async function serperSearch(query) {
+    const key = process.env.SERPER_API_KEY;
+    if (!key) return null;
+    const { data } = await axios.post("https://google.serper.dev/search", { q: query, num: 5 }, {
+        headers: { "X-API-KEY": key, "Content-Type": "application/json" }, timeout: 10000
+    });
+    return (data.organic || []).map(i => `${i.title}\n${i.link}\n${i.snippet || ""}`).join("\n\n") || null;
+}
+
+async function duckInstantSearch(query) {
+    const { data } = await axios.get("https://api.duckduckgo.com/", {
+        params: { q: query, format: "json", no_html: 1, skip_disambig: 1 }, timeout: 8000, headers: { "User-Agent": UA }
+    });
+    const out = [];
+    if (data?.AbstractText) out.push(`${data.Heading || query}\n${data.AbstractURL}\n${data.AbstractText}`);
+    for (const t of (data?.RelatedTopics || []).slice(0, 4)) {
+        if (t?.Text && t?.FirstURL) out.push(`${t.Text}\n${t.FirstURL}`);
+    }
+    return out.join("\n\n") || null;
+}
+
 export async function webSearch(query) {
-    for (const run of [googleSearch, duckHtmlSearch, wikiSearch]) {
+    for (const run of [googleSearch, serperSearch, duckHtmlSearch, duckInstantSearch, wikiSearch]) {
         try {
             const result = await run(query);
             if (result) return result.slice(0, 4000);
@@ -497,6 +563,21 @@ export async function webSearch(query) {
         }
     }
     return "No search results were found.";
+}
+
+export async function deepResearch(query) {
+    const searchText = await webSearch(query);
+    const urls = [...new Set([...searchText.matchAll(/https?:\/\/[^\s)>\]]+/g)].map(m => m[0]))].slice(0, 3);
+    if (!urls.length) return searchText;
+    const pages = await Promise.all(urls.map(async url => {
+        try {
+            const body = await readPage(url);
+            return `SOURCE: ${url}\n${body.slice(0, 2200)}`;
+        } catch (e) {
+            return `SOURCE: ${url}\n(Could not read page: ${e.message})`;
+        }
+    }));
+    return `SEARCH RESULTS:\n${searchText.slice(0, 1500)}\n\nPAGE CONTENTS:\n${pages.join("\n\n---\n\n")}`.slice(0, 7500);
 }
 
 function privateIp(ip) {
