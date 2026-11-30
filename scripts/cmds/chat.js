@@ -68,12 +68,15 @@ function makeStore(name, fallback) {
         }
     };
 }
-const settingsStore = makeStore("chat_settings.json", {}); // thread -> listening on/off
-const modesStore = makeStore("chat_modes.json", {});       // thread -> { watch, away }
-const historyStore = makeStore("chat_history.json", {});   // thread -> last exchanges with Near
-const logStore = makeStore("chat_log.json", {});           // thread -> { summary, msgs[] }
+const settingsStore = makeStore("chat_settings.json", {}); // account|thread -> listening on/off
+const modesStore = makeStore("chat_modes.json", {});       // account|thread -> { watch, away }
+const historyStore = makeStore("chat_history.json", {});   // account|thread -> last exchanges with Near
+const logStore = makeStore("chat_log.json", {});           // account|thread -> { summary, msgs[] }
 const memoryStore = makeStore("chat_memory.json", { owner: [], threads: {} });
 const settings = settingsStore.data, modes = modesStore.data, history = historyStore.data, chatLog = logStore.data, memory = memoryStore.data;
+
+// Isolate every chat store per connected WhatsApp account so private chats never leak across linked numbers.
+const chatScope = ctx => `${normalizeId(ctx.sock?.user?.id) || "main"}|${ctx.chatJid || ctx.threadID}`;
 
 const getHistory = id => history[id] || [];
 function remember(id, role, content) {
@@ -568,15 +571,21 @@ async function runBotCommand(ctx, { command }) {
 async function notifyOwner(ctx, note) {
     const number = global.client.config?.OWNER_NUMBER || global.client.mainNumber;
     if (!number) return "No owner number is configured.";
+    const myNumber = normalizeId(ctx.sock?.user?.id);
+    if (global.client.mainNumber && myNumber && myNumber !== global.client.mainNumber) {
+        return "Notifications are disabled on secondary accounts.";
+    }
+    const ownerSock = global.client.activeSockets?.get(global.client.mainNumber) || ctx.sock;
     const where = await chatDescription(ctx);
-    await ctx.sock.sendMessage(`${normalizeId(number)}@s.whatsapp.net`, { text: `📌 *Note from Near*\nFrom ${where}\n${String(note).slice(0, 700)}` });
+    await ownerSock.sendMessage(`${normalizeId(number)}@s.whatsapp.net`, { text: `📌 *Note from Near*\nFrom ${where}\n${String(note).slice(0, 700)}` });
     return "Josh was notified.";
 }
 
 function saveFact(ctx, { fact, scope }) {
     const text = String(fact || "").trim().slice(0, 240);
     if (!text) return "Nothing to save.";
-    const list = scope === "owner" && safeOwner(ctx) ? memory.owner : (memory.threads[ctx.threadID] ||= []);
+    const sk = chatScope(ctx);
+    const list = scope === "owner" && safeOwner(ctx) ? memory.owner : (memory.threads[sk] ||= []);
     if (!list.includes(text)) list.push(text);
     if (list.length > 60) list.shift();
     memoryStore.save();
@@ -618,9 +627,10 @@ async function systemPrompt(ctx, { owner, away }) {
     const now = new Date();
     const stamp = now.toLocaleString("en-GB", { timeZone: TZ, dateStyle: "full", timeStyle: "short" });
     const where = await chatDescription(ctx);
-    const entry = chatLog[ctx.threadID];
-    const facts = [...(owner ? memory.owner : []), ...(memory.threads[ctx.threadID] || [])].slice(-40);
-    const recent = recentLines(ctx.threadID);
+    const sk = chatScope(ctx);
+    const entry = chatLog[sk];
+    const facts = [...(owner ? memory.owner : []), ...(memory.threads[sk] || [])].slice(-40);
+    const recent = recentLines(sk);
 
     const parts = [
 `You are Near, Josh's AI sidekick living inside WhatsApp (created by Saturo Josh the Honored One, a.k.a. Josh / Joseph Phiri). Josh is a ${ownerAge(now)}-year-old CS student in Zambia, born ${OWNER.birthday.day} May ${OWNER.birthday.year}.${isOwnerBirthday(now) ? " TODAY IS JOSH'S BIRTHDAY, hype it up if he's the one talking." : ""}`,
@@ -651,9 +661,10 @@ away ? `AWAY MODE: Josh is away and you're covering this chat for him. Reply nat
 /*  Agent loop                                                          */
 /* ------------------------------------------------------------------ */
 async function agent(ctx, userContent, withImage, flags) {
+    const sk = chatScope(ctx);
     const messages = [
         { role: "system", content: await systemPrompt(ctx, flags) },
-        ...getHistory(ctx.threadID),
+        ...getHistory(sk),
         { role: "user", content: userContent }
     ];
     const kind = withImage ? "vision" : "text";
@@ -701,13 +712,14 @@ const CONFIRM_RE = /^\s*(confirm|confirmed|yes|yeah|yep|do it|go ahead|run it|go
 
 async function handle(ctx, rawText, { passive = false } = {}) {
     const { sock, event, threadID } = ctx;
+    const sk = chatScope(ctx);
     const group = threadID.endsWith("@g.us");
     const owner = safeOwner(ctx);
-    const away = Boolean(modes[threadID]?.away);
+    const away = Boolean(modes[sk]?.away);
     let text = String(rawText || "").replace(/@\d{6,}/g, "").trim();
 
     // Owner confirms a sensitive command, risky terminal command, or file write
-    const pendingKey = `${threadID}:${ctx.senderID}`;
+    const pendingKey = `${sk}:${ctx.senderID}`;
     const pending = pendingConfirm.get(pendingKey);
     if (pending && owner && CONFIRM_RE.test(text)) {
         pendingConfirm.delete(pendingKey);
@@ -775,10 +787,10 @@ async function handle(ctx, rawText, { passive = false } = {}) {
     try { await sock.sendPresenceUpdate("composing", threadID); } catch (error) {}
     try {
         const reply = await agent(ctx, content, Boolean(imageUrl), { owner, away });
-        remember(threadID, "user", tag + label + text);
+        remember(sk, "user", tag + label + text);
         if (!reply) return; // tools already delivered the result
-        remember(threadID, "assistant", reply);
-        logLine(threadID, "Near", reply, true);
+        remember(sk, "assistant", reply);
+        logLine(sk, "Near", reply, true);
         if (passive) await sendHuman(sock, threadID, reply, event);
         else await sendText(sock, threadID, reply, event);
     } catch (error) {
@@ -845,13 +857,14 @@ export default {
 
     onRun: async function (context) {
         const { args, event, threadID, message } = context;
+        const sk = chatScope(context);
         const sub = args[0]?.toLowerCase();
         const flag = args[1]?.toLowerCase();
         const owner = safeOwner(context);
 
         if (sub === "on" || sub === "off") {
             if (!(await canToggle(context))) return message.reply("⚠️ Only group admins can switch AI listening on or off.");
-            settings[threadID] = sub === "on";
+            settings[sk] = sub === "on";
             settingsStore.save(true);
             const dm = !threadID.endsWith("@g.us");
             return message.reply(sub === "on"
@@ -862,7 +875,7 @@ export default {
         if (sub === "watch" || sub === "away") {
             if (!owner) return message.reply("⚠️ Only Josh can do that.");
             if (flag !== "on" && flag !== "off") return message.reply(`Use *!chat ${sub} on* or *!chat ${sub} off*.`);
-            (modes[threadID] ||= {})[sub] = flag === "on";
+            (modes[sk] ||= {})[sub] = flag === "on";
             modesStore.save(true);
             return message.reply(sub === "watch"
                 ? (flag === "on" ? "👀 Watching this chat quietly. I'll read and remember it, no replies." : "👀 Stopped watching this chat.")
@@ -870,20 +883,20 @@ export default {
         }
 
         if (sub === "reset") {
-            delete history[threadID];
+            delete history[sk];
             historyStore.save(true);
             return message.reply("🔄 Conversation memory cleared. (The chat log and saved facts stay. Use *!chat forget all* for facts.)");
         }
 
         if (sub === "memory") {
-            const facts = [...(owner ? memory.owner.map(f => `👤 ${f}`) : []), ...(memory.threads[threadID] || []).map(f => `💬 ${f}`)];
+            const facts = [...(owner ? memory.owner.map(f => `👤 ${f}`) : []), ...(memory.threads[sk] || []).map(f => `💬 ${f}`)];
             return message.reply(facts.length ? "🧠 *What I remember*\n\n" + facts.map((f, i) => `${i + 1}. ${f}`).join("\n") : "🧠 Nothing saved yet.");
         }
 
         if (sub === "forget") {
             if (!owner) return message.reply("⚠️ Only Josh can do that.");
-            const list = memory.threads[threadID] || [];
-            if (flag === "all") { memory.threads[threadID] = []; memory.owner = []; }
+            const list = memory.threads[sk] || [];
+            if (flag === "all") { memory.threads[sk] = []; memory.owner = []; }
             else if (/^\d+$/.test(flag || "") && list[Number(flag) - 1] !== undefined) list.splice(Number(flag) - 1, 1);
             else return message.reply("Use *!chat forget all* or *!chat forget <number>* (numbers from !chat memory, chat facts only).");
             memoryStore.save(true);
@@ -891,8 +904,8 @@ export default {
         }
 
         if (sub === "recap") {
-            const entry = chatLog[threadID];
-            const recent = recentLines(threadID, 60, 6000);
+            const entry = chatLog[sk];
+            const recent = recentLines(sk, 60, 6000);
             if (!entry?.summary && !recent) return message.reply("📭 I haven't logged anything in this chat yet. Turn on *!chat on* or *!chat watch on* first.");
             try {
                 const recap = await askText({
@@ -917,12 +930,12 @@ export default {
         if (sub === "status") {
             const models = await listModels(true);
             const names = models ? [...models].filter(id => /(qwen|gpt-oss|whisper|orpheus)/i.test(id)).join(", ") : "";
-            const m = modes[threadID] || {};
+            const m = modes[sk] || {};
             return message.reply(
                 `🤖 *Near - Status*\n\n` +
-                `Listening: ${settings[threadID] ? "🟢 ON" : "🔴 OFF"} · Watch: ${m.watch ? "on" : "off"} · Away: ${m.away ? "on" : "off"}\n` +
-                `Chat log: ${chatLog[threadID]?.msgs?.length || 0} messages${chatLog[threadID]?.summary ? " + summary" : ""}\n` +
-                `Saved facts: ${memory.owner.length} about Josh, ${(memory.threads[threadID] || []).length} here\n` +
+                `Listening: ${settings[sk] ? "🟢 ON" : "🔴 OFF"} · Watch: ${m.watch ? "on" : "off"} · Away: ${m.away ? "on" : "off"}\n` +
+                `Chat log: ${chatLog[sk]?.msgs?.length || 0} messages${chatLog[sk]?.summary ? " + summary" : ""}\n` +
+                `Saved facts: ${owner ? `${memory.owner.length} about Josh, ` : ""}${(memory.threads[sk] || []).length} here\n` +
                 `Groq key: ${groqKey() ? "set" : "❌ MISSING in .env"}\n` +
                 `Models: ${names || (models ? "none of the expected ones" : "could not check")}\n` +
                 `Voice notes: ${hasFfmpeg() ? "ready (ffmpeg found)" : "plain audio (install ffmpeg for real voice-note style)"}`
@@ -937,18 +950,19 @@ export default {
                 `• *!chat <message>* → talk to me directly\n` +
                 `• Reply to a photo / document / voice note with *!chat <question>*\n` +
                 `• Ask me to build a website, draw, send a voice note, or run any bot command\n` +
-                `• *!chat recap* · *memory* · *reset* · *status*\n` +
+                `• *!chat recap* · *memory* · *tasks* · *reset* · *status*\n` +
                 `• Owner: *!chat watch on|off* · *!chat away on|off*`
             );
         }
-        return enqueue(threadID, () => handle(context, text));
+        return enqueue(sk, () => handle(context, text));
     },
 
     // Normal (non-!) messages
     onChat: async function (context) {
         const { threadID, event, args, senderID } = context;
-        const mode = modes[threadID] || {};
-        const listening = Boolean(settings[threadID]);
+        const sk = chatScope(context);
+        const mode = modes[sk] || {};
+        const listening = Boolean(settings[sk]);
         if (!listening && !mode.watch && !mode.away) return;
 
         const text = (Array.isArray(args) ? args.join(" ") : String(args || "")).trim();
@@ -957,26 +971,27 @@ export default {
         const owner = safeOwner(context);
         const own = event.message || {};
 
-        // Read everything in chats I'm allowed to see (this is the "know the chat" memory)
+        // Read everything in chats I'm allowed to see (isolated per account)
         const tag = mediaTag(event);
         const logged = text ? text.replace(/@\d{6,}/g, "@user") + (tag ? ` ${tag}` : "") : tag;
-        if (logged) logLine(threadID, owner ? `${OWNER.nickname} (owner)` : (event.pushName || normalizeId(senderID) || "Someone"), logged);
+        if (logged) logLine(sk, owner ? `${OWNER.nickname} (owner)` : (event.pushName || normalizeId(senderID) || "Someone"), logged);
 
         if (!listening && !mode.away) return; // watch-only: no replies
         if (!text && (own.stickerMessage || own.videoMessage)) return;
         if (!addressedToBot(context, text)) return;
 
-        const key = `${threadID}:${senderID}`;
+        const key = `${sk}:${senderID}`;
         if (Date.now() - (lastSeen.get(key) || 0) < 1500) return;
         lastSeen.set(key, Date.now());
         if (lastSeen.size > 500) lastSeen.delete(lastSeen.keys().next().value);
 
-        // Away mode: give Josh a heads-up now and then
-        if (mode.away && !owner && Date.now() - (lastNotify.get(threadID) || 0) > 30 * 60 * 1000) {
-            lastNotify.set(threadID, Date.now());
+        // Away mode: give Josh a heads-up now and then (main account only)
+        const myNumber = normalizeId(context.sock?.user?.id);
+        if (mode.away && !owner && myNumber === global.client.mainNumber && Date.now() - (lastNotify.get(sk) || 0) > 30 * 60 * 1000) {
+            lastNotify.set(sk, Date.now());
             notifyOwner(context, `${event.pushName || normalizeId(senderID)} said: ${(text || tag).slice(0, 300)}`).catch(() => {});
         }
 
-        return enqueue(threadID, () => handle(context, text, { passive: true }));
+        return enqueue(sk, () => handle(context, text, { passive: true }));
     }
 };

@@ -1,0 +1,165 @@
+import dns from "node:dns/promises";
+import net from "node:net";
+import tls from "node:tls";
+import crypto from "node:crypto";
+import axios from "axios";
+import { panel } from "../../utils/menu.js";
+
+const ROADMAP = [
+ ["1. Computer Fundamentals", "Architecture, OS, Processes & Memory, Filesystems, Virtualization"],
+ ["2. Networking Fundamentals", "OSI & TCP/IP, IP/Subnetting, DNS/DHCP/ARP, TCP/UDP/ICMP, HTTP/S, Ports, Firewalls/VPNs, Wireshark"],
+ ["3. Linux & Windows Mastery", "Bash, Kali/Ubuntu/Debian, Windows Admin, PowerShell, Permissions, Processes, Logs"],
+ ["4. Programming & Scripting", "Python, Bash, PowerShell, JavaScript, SQL, Regex, Security Automation"],
+ ["5. Cybersecurity Fundamentals", "CIA Triad, AuthN/AuthZ, Encryption & Hashing, Threats, Attack Surfaces, Risk"],
+ ["6. Reconnaissance & OSINT", "Passive/Active Recon, DNS Enum, WHOIS, Subdomains, Google Dorking (Maltego, theHarvester, Amass)"],
+ ["7. Scanning & Enumeration", "Network Discovery, Port Scanning, Service/OS Detection, Vuln Scanning (Nmap, Nessus, OpenVAS)"],
+ ["8. Vulnerability Assessment", "CVE & CVSS, Misconfigs, Patch Management, Risk Prioritization, Remediation"],
+ ["9. Web Application Hacking", "HTTP, Auth Testing, SQLi, XSS, CSRF, SSRF, Broken Access Control, Upload/Traversal, APIs (Burp, ZAP)"],
+ ["10. System & Network Pentesting", "Network/Service Testing, Windows/Linux/AD Security, PrivEsc, Password Auditing (Metasploit, Hydra, John)"],
+ ["11. Wireless & Mobile Security", "WPA2/WPA3, Wireless Auditing, Bluetooth, Android/iOS Testing (Aircrack-ng, MobSF)"],
+ ["12. Exploitation & Post-Exploitation", "Exploit Fundamentals, PoC Validation, PrivEsc, Lateral Movement, Persistence Detection, Cleanup"],
+ ["13. Advanced Security Testing", "AD Pentesting, Cloud & Container Security, API Pentesting, Source/Binary Analysis, Reverse Engineering"],
+ ["14. Reporting & Professional Practice", "Rules of Engagement, Scope, Evidence, CVSS Classification, Executive Summaries, Remediation & Retesting"],
+ ["15. Practical Labs & Projects", "Virtual Lab, Linux Auditing, OWASP Juice Shop, PortSwigger Labs, TryHackMe, Hack The Box, Authorized Audit"],
+ ["16. Career & Certifications", "Security+, eJPT, PNPT, OSCP, CEH, BSCP -> Pentester / Red Team / AppSec / Security Consultant"]
+];
+
+const COMMON_PORTS = [21, 22, 23, 25, 53, 80, 110, 143, 443, 445, 3306, 3389, 5432, 6379, 7030, 8080, 8443];
+
+function checkPort(host, port, timeout = 1200) {
+ return new Promise(resolve => {
+  const socket = new net.Socket();
+  let open = false;
+  socket.setTimeout(timeout);
+  socket.on("connect", () => { open = true; socket.destroy(); });
+  socket.on("timeout", () => socket.destroy());
+  socket.on("error", () => {});
+  socket.on("close", () => resolve(open ? port : null));
+  socket.connect(port, host);
+ });
+}
+
+export default {
+ config: {
+  name: "sec",
+  aliases: ["pentest", "audit", "roadmap"],
+  description: "🛡️ Authorized security auditing & Ethical Hacking Roadmap 2026",
+  usage: "!sec roadmap [1-16] | headers <url> | dns <domain> | ssl <domain> | ports <host> | hash <sha256|md5> <text>",
+  role: 3,
+  cooldown: 5,
+  category: "owner"
+ },
+ async onRun({ message, args }) {
+  const sub = (args[0] || "").toLowerCase();
+
+  if (!sub || sub === "help") {
+   return message.reply(panel("🛡️ Security & Ethical Hacking", [
+    "AUTHORIZED SYSTEMS & LABS ONLY",
+    "",
+    "!sec roadmap [1-16]       2026 Ethical Hacking Roadmap",
+    "!sec headers <url>        Audit HTTP security headers",
+    "!sec dns <domain>         DNS / MX / TXT / SPF recon",
+    "!sec ssl <domain>         TLS certificate audit",
+    "!sec ports <host>         Scan common TCP ports (own/lab host)",
+    "!sec hash <algo> <text>   Compute SHA-256 / SHA-512 / MD5"
+   ], "Josh System · Security"));
+  }
+
+  if (sub === "roadmap") {
+   const idx = Number(args[1]);
+   if (idx >= 1 && idx <= ROADMAP.length) {
+    const [title, detail] = ROADMAP[idx - 1];
+    return message.reply(panel(`🛡️ Roadmap · ${title}`, [detail, "", "💡 Ask Near: !chat teach me module " + idx], "Josh System · 2026 Roadmap"));
+   }
+   return message.reply(panel("🛡️ Ethical Hacking Roadmap 2026", [
+    ...ROADMAP.map(([t]) => t),
+    "",
+    "Use *!sec roadmap <1-16>* for details."
+   ], "Authorized labs only"));
+  }
+
+  if (sub === "headers") {
+   const target = args[1];
+   if (!target) return message.reply("Usage: !sec headers https://example.com");
+   const url = /^https?:\/\//i.test(target) ? target : `https://${target}`;
+   const res = await axios.get(url, { timeout: 10000, validateStatus: () => true, maxRedirects: 3 });
+   const h = res.headers;
+   const checks = [
+    ["Strict-Transport-Security", h["strict-transport-security"]],
+    ["Content-Security-Policy", h["content-security-policy"]],
+    ["X-Frame-Options", h["x-frame-options"]],
+    ["X-Content-Type-Options", h["x-content-type-options"]],
+    ["Referrer-Policy", h["referrer-policy"]],
+    ["Permissions-Policy", h["permissions-policy"]]
+   ];
+   const rows = [
+    `🌐 ${url} (HTTP ${res.status})`,
+    `🖥️ Server: ${h["server"] || "hidden"}`,
+    "",
+    ...checks.map(([k, v]) => `${v ? "✅" : "❌"} ${k}${v ? `: ${String(v).slice(0, 60)}` : " (missing)"}`)
+   ];
+   return message.reply(panel("🛡️ HTTP Security Headers", rows, "Josh System · Audit"));
+  }
+
+  if (sub === "dns") {
+   const domain = String(args[1] || "").replace(/^https?:\/\//i, "").split("/")[0];
+   if (!domain) return message.reply("Usage: !sec dns example.com");
+   const [a, aaaa, mx, txt, ns] = await Promise.allSettled([
+    dns.resolve4(domain), dns.resolve6(domain), dns.resolveMx(domain), dns.resolveTxt(domain), dns.resolveNs(domain)
+   ]);
+   const fmt = (label, r, map = x => x) => `${label}: ${r.status === "fulfilled" && r.value.length ? r.value.map(map).slice(0, 4).join(", ") : "none"}`;
+   return message.reply(panel(`🛡️ DNS Recon · ${domain}`, [
+    fmt("A", a),
+    fmt("AAAA", aaaa),
+    fmt("NS", ns),
+    fmt("MX", mx, m => `${m.exchange}(${m.priority})`),
+    fmt("TXT", txt, t => t.join("").slice(0, 80))
+   ], "Josh System · Recon"));
+  }
+
+  if (sub === "ssl" || sub === "tls") {
+   const domain = String(args[1] || "").replace(/^https?:\/\//i, "").split("/")[0];
+   if (!domain) return message.reply("Usage: !sec ssl example.com");
+   const cert = await new Promise((resolve, reject) => {
+    const s = tls.connect(443, domain, { servername: domain, timeout: 8000 }, () => {
+     const c = s.getPeerCertificate();
+     const proto = s.getProtocol();
+     s.end();
+     resolve({ ...c, proto });
+    });
+    s.on("error", reject);
+    s.on("timeout", () => { s.destroy(); reject(new Error("TLS timeout")); });
+   });
+   return message.reply(panel(`🛡️ TLS Audit · ${domain}`, [
+    `🔐 Protocol: ${cert.proto || "?"}`,
+    `📜 Subject:  ${cert.subject?.CN || "?"}`,
+    `🏢 Issuer:   ${cert.issuer?.O || cert.issuer?.CN || "?"}`,
+    `📅 Valid:    ${cert.valid_from || "?"} → ${cert.valid_to || "?"}`
+   ], "Josh System · TLS"));
+  }
+
+  if (sub === "ports") {
+   const host = String(args[1] || "").replace(/^https?:\/\//i, "").split("/")[0];
+   if (!host) return message.reply("Usage: !sec ports <localhost|lab-ip>");
+   const results = await Promise.all(COMMON_PORTS.map(p => checkPort(host, p)));
+   const open = results.filter(Boolean);
+   return message.reply(panel(`🛡️ Port Scan · ${host}`, [
+    `Scanned ${COMMON_PORTS.length} common TCP ports`,
+    "",
+    open.length ? `✅ Open: ${open.join(", ")}` : "🔒 No common ports responded."
+   ], "Authorized targets only"));
+  }
+
+  if (sub === "hash") {
+   const algo = (args[1] || "sha256").toLowerCase();
+   const input = args.slice(2).join(" ");
+   if (!input || !["md5", "sha1", "sha256", "sha512"].includes(algo)) {
+    return message.reply("Usage: !sec hash <md5|sha1|sha256|sha512> <text>");
+   }
+   const digest = crypto.createHash(algo).update(input).digest("hex");
+   return message.reply(panel(`🛡️ Hash · ${algo.toUpperCase()}`, [digest], "Josh System · Crypto"));
+  }
+
+  return message.reply("Unknown subcommand. Use *!sec* to see options.");
+ }
+};
