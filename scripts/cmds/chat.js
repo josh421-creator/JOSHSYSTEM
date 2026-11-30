@@ -30,6 +30,7 @@ import commandHandler from "../../handler/commandHandler.js";
 import { handleDatabase } from "../../handler/handleDatabase.js";
 import { buildVoiceNote, hasFfmpeg } from "../../utils/tts.js";
 import { OWNER, PRIVATE_BIO, PUBLIC_BIO, ownerAge, isOwnerBirthday } from "../../utils/profile.js";
+import { lookupPhone, lookupIp, inspectSite, reverseImageSearch } from "../../utils/osint.js";
 
 console.log("[chat] v6 loaded (Near AGI: Jarvis, server terminal, automations, memory, away mode)");
 
@@ -236,6 +237,10 @@ const TOOLS = [
     fn("web_search", "Search the web for current info: news, prices, scores, recent events, facts you're unsure about.", { query: str("search query") }, ["query"]),
     fn("deep_research", "Search the web and automatically read the top pages for deep, multi-source research with URLs.", { query: str("research topic or question") }, ["query"]),
     fn("read_webpage", "Open a link and read its text.", { url: str("full url") }, ["url"]),
+    fn("reverse_image_search", "Google Lens-style reverse image search on the attached/quoted photo to identify products, people, landmarks, text, or anime and find web matches.", { hint: str("optional hint about what to look for") }),
+    fn("lookup_phone", "Open-source phone number lookup: country, region, timezone, carrier/network, and WhatsApp JID format.", { phone: str("phone number with country code") }, ["phone"]),
+    fn("lookup_ip", "Open-source IP or domain geolocation: country, city, ISP, ASN, coordinates, timezone.", { target: str("IP address or domain") }, ["target"]),
+    fn("inspect_site", "Inspect a public website's tech stack (React, Next, Tailwind, Cloudflare, headers, scripts, public APIs).", { url: str("website URL") }, ["url"]),
     fn("create_project", "Build a complete multi-file project (website, app, game, script, API...) and send it as a .zip. Use whenever asked to create/build one. Don't paste big code in chat instead.",
         { name: str("short project name"), brief: str("detailed spec: purpose, pages, features, style, content. Include every detail the user gave") }, ["name", "brief"]),
     fn("create_file", "Create ONE small file and send it.", { filename: str("e.g. notes.txt"), content: str("file content") }, ["filename", "content"]),
@@ -306,7 +311,7 @@ function safeRelPath(p) {
 }
 const slug = s => String(s || "project").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "project";
 
-const BUILDER_PROMPT = `You are a senior full-stack developer and designer. Produce a COMPLETE, WORKING project for the brief.
+const BUILDER_PROMPT = `You are a v0 / Lovable-grade principal full-stack engineer and UI/UX designer. Produce a COMPLETE, STUNNING, WORKING project for the brief.
 
 OUTPUT FORMAT (strict, nothing else):
 === FILE: path/to/file.ext ===
@@ -314,14 +319,15 @@ OUTPUT FORMAT (strict, nothing else):
 === END FILE ===
 Repeat for every file. No explanations, no text outside the file blocks, no markdown fences.
 
-RULES
+DESIGN & ENGINEERING RULES (v0 / Lovable quality)
 - Every file must be complete. Never write "..." or "rest of code here" or TODO placeholders.
-- Websites: static HTML/CSS/JS that works by simply opening index.html. Modern, responsive, polished design (typography, spacing, colours, hover effects, mobile menu). Real believable content, no lorem ipsum.
+- Websites & web apps: static HTML/CSS/JS that works by opening index.html. Use Tailwind CSS CDN (<script src="https://cdn.tailwindcss.com"></script>), Google Fonts (Plus Jakarta Sans & JetBrains Mono), and Lucide Icons CDN (<script src="https://unpkg.com/lucide@latest"></script>) when helpful.
+- Modern UI polish: clean bento/glass cards, subtle borders/shadows, generous whitespace, dark/light theme support, smooth hover transitions, responsive mobile drawer/nav, interactive JS state (localStorage persistence, search/filter, modals, tabs, inline SVG charts). Real believable content, zero lorem ipsum.
 - Link files with relative paths. External libraries only through CDN tags.
-- No missing local images: use inline SVG, CSS gradients, emoji, or https://picsum.photos URLs.
+- No missing local images: use inline SVG, CSS gradients, Lucide icons, or https://picsum.photos URLs.
 - Backend projects (Node/Python): include package.json or requirements.txt and exact run steps.
 - Always include a short README.md with how to run it.
-- Keep the code focused so everything fits. Prefer quality over quantity.`;
+- Keep the code focused so everything fits cleanly.`;
 
 function parseFiles(text) {
     const files = [];
@@ -727,6 +733,10 @@ async function runTool(ctx, name, args) {
             case "web_search": return await webSearch(String(args.query || ""));
             case "deep_research": return await deepResearch(String(args.query || ""));
             case "read_webpage": return await readPage(String(args.url || ""));
+            case "reverse_image_search": return ctx.lastImageUrl ? await reverseImageSearch(ctx.lastImageUrl, String(args.hint || "")) : "No image attached or quoted. Ask the user to send or reply to a photo.";
+            case "lookup_phone": return await lookupPhone(String(args.phone || ""));
+            case "lookup_ip": return await lookupIp(String(args.target || ""));
+            case "inspect_site": return await inspectSite(String(args.url || ""));
             case "create_project": return await buildProject(ctx, args);
             case "create_file": return await sendSingleFile(ctx, args);
             case "generate_image": return await sendImage(ctx, args);
@@ -802,7 +812,7 @@ away ? `AWAY MODE: Josh is away and you're covering this chat for him. Reply nat
 /* ------------------------------------------------------------------ */
 /*  Agent loop                                                          */
 /* ------------------------------------------------------------------ */
-async function agent(ctx, userContent, withImage, flags) {
+async function agent(ctx, userContent, withImage, flags, maxSteps = 12) {
     const sk = chatScope(ctx);
     const messages = [
         { role: "system", content: await systemPrompt(ctx, flags) },
@@ -812,8 +822,8 @@ async function agent(ctx, userContent, withImage, flags) {
     const kind = withImage ? "vision" : "text";
     const activeTools = flags.owner ? OWNER_TOOLS : TOOLS;
 
-    for (let step = 0; step < 12; step++) {
-        const last = step === 11;
+    for (let step = 0; step < maxSteps; step++) {
+        const last = step === maxSteps - 1;
         let result;
         try {
             result = await complete({ messages, tools: last ? undefined : activeTools, kind, maxTokens: 2500, temperature: 0.8, timeout: 70000 });
@@ -930,6 +940,7 @@ async function handle(ctx, rawText, { passive = false } = {}) {
     const content = imageUrl
         ? [{ type: "text", text: body + docBlock }, { type: "image_url", image_url: { url: imageUrl } }]
         : body + docBlock;
+    if (imageUrl) ctx.lastImageUrl = imageUrl;
 
     try { await sock.sendPresenceUpdate("composing", threadID); } catch (error) {}
     try {
@@ -995,6 +1006,7 @@ export default {
     },
 
     onLoad: async function ({ sock }) {
+        global.client.buildProject = buildProject;
         if (!sock) return;
         const now = Date.now();
         autoStore.data.tasks = autoStore.data.tasks.filter(t => t.cron_expr || (t.runAt && t.runAt > now));
@@ -1072,6 +1084,21 @@ export default {
 
         if (sub === "cancel" && args[1]) {
             return message.reply(cancelTaskTool(context, { id: args[1] }));
+        }
+
+        if (sub === "goal") {
+            const goalText = args.slice(1).join(" ").trim();
+            if (!goalText) return message.reply("Usage: `!chat goal <complex task>` — Near runs up to 16 autonomous steps in the background and delivers the result here.");
+            await message.reply(`🎯 *Autonomous Goal Started*\n_${goalText.slice(0, 200)}_\n\nRunning in the background (up to 16 steps). I'll message here when done.`);
+            (async () => {
+                try {
+                    const out = await agent(context, `[AUTONOMOUS GOAL — complete every step thoroughly using tools, self-heal on errors, and deliver the final result]: ${goalText}`, false, { owner, away: false }, 16);
+                    if (out) await sendText(context.sock, threadID, `🎯 *Goal Complete*\n\n${out}`, event);
+                } catch (e) {
+                    await sendText(context.sock, threadID, `⚠️ *Goal Stopped:* ${String(e.message).slice(0, 250)}`, event);
+                }
+            })();
+            return;
         }
 
         if (sub === "status") {

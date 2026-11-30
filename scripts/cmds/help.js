@@ -51,7 +51,7 @@ export default {
             general: "🏠", media: "🎬", fun: "😄", games: "🎮",
             ai: "🤖", utility: "🛠️", owner: "👑", study: "📚",
             economy: "💰", group: "👥", "ai-image-gen": "🎨",
-            moderation: "🛡️", social: "💬"
+            moderation: "🛡️", social: "💬", security: "🔐", admin: "⚙️"
         };
 
         const categories = [
@@ -94,11 +94,13 @@ export default {
                 "",
                 "⚡ *Quick Commands*",
                 "!help <command> — Syntax & requirements",
-                "!whoami — Your access level",
-                "!chat on — Enable AI chat mode",
+                "!chat on | !chat goal <task> — Near AGI",
+                "!build <name> | <brief> — v0/Lovable zip",
+                "!research <query> — Deep Google research",
+                "!sec | !n8n | !shell — Security, flows, terminal",
                 "",
                 "✨ Only your permitted modules are shown."
-            ], "Josh System · Private Command Console")
+            ], "Josh System v3.0 · Singularity Console")
         );
     }
 };

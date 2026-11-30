@@ -40,11 +40,12 @@ export default async function messageHandler({ font, sock, event, log, proto }) 
  if(!threadID||threadID==="status@broadcast")return;
  const msg=event.message?.ephemeralMessage?.message||event.message?.viewOnceMessage?.message||event.message;
  if(!msg)return;
+ const revoked=msg.protocolMessage?.type===0?msg.protocolMessage.key:null;
  const text=msg.conversation||msg.extendedTextMessage?.text||msg.imageMessage?.caption||msg.videoMessage?.caption||msg.documentMessage?.caption||msg.documentWithCaptionMessage?.message?.documentMessage?.caption||"";
  trackSent(sock);
  const isCommandText=text.startsWith("!");
  const hasMedia=Boolean(msg.imageMessage||msg.documentMessage||msg.audioMessage||msg.videoMessage||msg.stickerMessage||msg.documentWithCaptionMessage);
- if(!isCommandText){
+ if(!isCommandText&&!revoked){
   if(!text&&!hasMedia)return;
   if(threadID.endsWith("@newsletter")||threadID.endsWith("@broadcast"))return;
   const sentIds=global.client.botSent;
@@ -91,6 +92,21 @@ export default async function messageHandler({ font, sock, event, log, proto }) 
   const active=chatEnabled(context);
   const isEnable=command?.config.chatControl&&command.config.name==="on";
   if(!active&&!isEnable)return;
+  const msgCache=(global.client.msgCache||=new Map());
+  if(revoked?.id){
+   const saved=msgCache.get(`${myNumber}|${threadID}|${revoked.id}`);
+   if(saved){
+    const who=saved.pushName||normalizeId(saved.sender)||"Someone";
+    const body=saved.text?saved.text:(saved.mediaType?`[${saved.mediaType}]`:"[message]");
+    await sock.sendMessage(threadID,{text:`🗑️ *Deleted Message Recovered*\n👤 *From:* ${who}\n💬 *Content:* ${body}`});
+   }
+   return;
+  }
+  if(!event.key.fromMe&&event.key.id&&(text||hasMedia)){
+   const mediaType=msg.imageMessage?"Photo":msg.videoMessage?"Video":msg.audioMessage?"Voice note":msg.documentMessage||msg.documentWithCaptionMessage?"Document":msg.stickerMessage?"Sticker":"";
+   msgCache.set(`${myNumber}|${threadID}|${event.key.id}`,{text:text.slice(0,1500),mediaType,sender:senderID,pushName:event.pushName||"",ts:Date.now()});
+   if(msgCache.size>800)msgCache.delete(msgCache.keys().next().value);
+  }
   if(command?.config.chatControl){
    if(!await authorize(command,context))return;
    return commandHandler({...context,commandName:command.config.name,args});

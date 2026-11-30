@@ -1,7 +1,7 @@
 {
   "name": "joshsystem",
   "type": "module",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "main": "index.js",
   "engines": {
     "node": ">=22.0.0"

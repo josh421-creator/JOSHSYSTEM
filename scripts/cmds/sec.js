@@ -4,6 +4,7 @@ import tls from "node:tls";
 import crypto from "node:crypto";
 import axios from "axios";
 import { panel } from "../../utils/menu.js";
+import { lookupPhone, lookupIp, inspectSite } from "../../utils/osint.js";
 
 const ROADMAP = [
  ["1. Computer Fundamentals", "Architecture, OS, Processes & Memory, Filesystems, Virtualization"],
@@ -61,6 +62,9 @@ export default {
     "!sec dns <domain>         DNS / MX / TXT / SPF recon",
     "!sec ssl <domain>         TLS certificate audit",
     "!sec ports <host>         Scan common TCP ports (own/lab host)",
+    "!sec phone <number>       Phone E.164 / country / carrier lookup",
+    "!sec ip <ip|domain>       Open-source IP & ISP geolocation",
+    "!sec inspect <url>        Inspect website tech stack & public APIs",
     "!sec hash <algo> <text>   Compute SHA-256 / SHA-512 / MD5"
    ], "Josh System · Security"));
   }
@@ -158,6 +162,28 @@ export default {
    }
    const digest = crypto.createHash(algo).update(input).digest("hex");
    return message.reply(panel(`🛡️ Hash · ${algo.toUpperCase()}`, [digest], "Josh System · Crypto"));
+  }
+
+  if (sub === "phone") {
+   if (!args[1]) return message.reply("Usage: !sec phone <number with country code>");
+   const out = await lookupPhone(args.slice(1).join(""));
+   return message.reply(panel("📱 Phone OSINT", out.split("\n"), "Open-source E.164 lookup"));
+  }
+
+  if (sub === "ip" || sub === "geo") {
+   if (!args[1]) return message.reply("Usage: !sec ip <ip or domain>");
+   try {
+    const out = await lookupIp(args[1]);
+    return message.reply(panel("🌐 IP Geolocation", out.split("\n"), "Open-source ip-api"));
+   } catch (e) { return message.reply(`⚠️ IP lookup failed: ${e.message}`); }
+  }
+
+  if (sub === "inspect" || sub === "stack") {
+   if (!args[1]) return message.reply("Usage: !sec inspect <url>");
+   try {
+    const out = await inspectSite(args[1]);
+    return message.reply(panel("🔎 Site Stack Inspector", out.split("\n"), "Public architecture view"));
+   } catch (e) { return message.reply(`⚠️ Inspect failed: ${e.message}`); }
   }
 
   return message.reply("Unknown subcommand. Use *!sec* to see options.");
