@@ -8,7 +8,9 @@
 - **Games and learning:** chess, checkers, Minesweeper, spelling challenges, subject quizzes and C++ practice.
 - **Media and creativity:** stickers, profile images, lyrics, logo effects and supported media downloads.
 - **Virtual economy:** balances, daily rewards, jobs, transfers, inventories, a shop, auctions and rankings.
-- **Utilities:** translation, website monitoring, runtime statistics and code execution tools.
+- **Near AGI (`!chat`):** Groq-powered AI assistant with multi-step autonomous planning, self-healing, persistent memory, Troy voice-note explanations (`!say` / chat), web & deep research (`!research`), code/project zip builder, server terminal & file tools, and n8n-style automations (`!n8n`, `POST /webhook/:id`).
+- **Security & Diagnostics (`!sec`):** Authorized HTTP header audit, DNS/TLS inspection, port checks, hashing, and the 2026 Ethical Hacking Roadmap.
+- **Utilities:** translation, website monitoring, runtime statistics, full server terminal (`!shell`), backups (`!backup`), deploys (`!deploy`), and code execution tools (`!eval`, `!run`).
 - **Account management:** linked-account controls, access roles and owner-only configuration.
 
 Some features use external services and may require personal API keys or depend on service availability.

@@ -129,6 +129,24 @@ async function startServer() {
   try { res.json({ code: await pairAccount(req.body.number) }); }
   catch (error) { res.status(400).json({ error: error.message }); }
  });
+ app.post("/webhook/:id", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const expected = process.env.API_TOKEN;
+  if (!expected) return res.status(503).json({ error: "Webhooks are disabled (set API_TOKEN)." });
+  const token = req.get("Authorization")?.replace(/^Bearer /, "") || "";
+  const a = Buffer.from(token), b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return res.status(401).json({ error: "Unauthorized" });
+  const sock = global.client.activeSockets.get(global.client.mainNumber) || [...global.client.activeSockets.values()][0];
+  if (!sock) return res.status(503).json({ error: "WhatsApp socket not connected yet." });
+  const rawTo = String(req.body?.to || config.OWNER_NUMBER || global.client.mainNumber || "").trim();
+  const text = String(req.body?.text || req.body?.message || "").trim();
+  if (!rawTo || !text) return res.status(400).json({ error: "Provide 'to' (or OWNER_NUMBER) and 'text'." });
+  const jid = rawTo.includes("@") ? rawTo : `${normalizeId(rawTo)}@s.whatsapp.net`;
+  try {
+   await sock.sendMessage(jid, { text: `🔗 *[${req.params.id}]*\n${text.slice(0, 3500)}` });
+   res.json({ ok: true, id: req.params.id, to: jid });
+  } catch (error) { res.status(500).json({ error: error.message }); }
+ });
  server = app.listen(config.PORT, process.env.HOST || "127.0.0.1", () => log.info(`Josh System health endpoint on port ${config.PORT}.`));
  server.on("error", fatal);
 }

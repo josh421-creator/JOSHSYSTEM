@@ -7,7 +7,7 @@ import { listModels, groqKey } from "./ai.js";
 
 const GROQ_BASE = "https://api.groq.com/openai/v1";
 export const VOICES = ["autumn", "diana", "hannah", "austin", "daniel", "troy"];
-export const DEFAULT_VOICE = process.env.GROQ_TTS_VOICE || "troy";
+export const DEFAULT_VOICE = String(process.env.GROQ_TTS_VOICE || "troy").replace(/-playai$/i, "").toLowerCase();
 export const MAX_CHARS = 900;
 
 let ffmpegOk;
