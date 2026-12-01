@@ -24,12 +24,33 @@ const SETTINGS_PATH = path.join(process.cwd(), "cache", "accountSettings.json");
 const sessions = new Map(), pairing = new Set(), reconnectTimers = new Set();
 let config, server, stopping = false;
 
+const MAX_MESSAGE_CACHE_KEYS = 500;
+const MAX_RETRY_CACHE_KEYS = 200;
+function createBoundedCache(limit) {
+ const cache = new NodeCache({ stdTTL: 300, checkperiod: 60, useClones: false });
+ const insertionOrder = new Map();
+ const set = cache.set.bind(cache);
+ cache.on("del", key => insertionOrder.delete(key));
+ cache.set = (key, value, ttl) => {
+  insertionOrder.delete(key);
+  while (insertionOrder.size >= limit) {
+   const oldest = insertionOrder.keys().next().value;
+   if (oldest === undefined) break;
+   insertionOrder.delete(oldest);
+   cache.del(oldest);
+  }
+  insertionOrder.set(key, true);
+  return ttl === undefined ? set(key, value) : set(key, value, ttl);
+ };
+ return cache;
+}
+
 async function startSession(sessionPath, isMain = false, number = "Main", retries = 0) {
- const cache = new NodeCache({ stdTTL: 300, useClones: false });
+ const cache = createBoundedCache(MAX_MESSAGE_CACHE_KEYS);
  await fs.ensureDir(sessionPath);
  const { state, saveCreds } = await useMultiFileAuthState(sessionPath);
  const { version } = await fetchLatestBaileysVersion();
- const retryCache = new NodeCache({ stdTTL: 300, useClones: false });
+ const retryCache = createBoundedCache(MAX_RETRY_CACHE_KEYS);
  const sock = makeWASocket({
   logger, version, auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, logger) },
   printQRInTerminal: false, browser: Browsers.ubuntu("Chrome"), msgRetryCounterCache: retryCache,
