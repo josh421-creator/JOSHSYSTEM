@@ -229,7 +229,7 @@ async function drainMediaQueue() {
                     task.entry.mediaNote = "unavailable";
                 } else if (data.length > MAX_MEDIA_BYTES) {
                     task.entry.mediaNote = "too large";
-                } else if (retained.has(task.entry) && antiDeleteEnabled(task.entry.chat)) {
+                } else if (retained.has(task.entry) && antiDeleteEnabled(task.entry.account, task.entry.chat)) {
                     task.entry.buffer = Buffer.from(data);
                     buffered.add(task.entry);
                     mediaBytes += task.entry.buffer.length;
