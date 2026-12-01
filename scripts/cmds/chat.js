@@ -83,8 +83,9 @@ function touchScopeStore(store, scope) {
         const value = store[scope];
         delete store[scope];
         store[scope] = value;
+        return;
     }
-    while (Object.keys(store).length > MAX_CHAT_SCOPES) {
+    while (Object.keys(store).length >= MAX_CHAT_SCOPES) {
         delete store[Object.keys(store)[0]];
     }
 }
