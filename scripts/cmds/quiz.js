@@ -9,8 +9,12 @@ console.log("[quiz] v3 loaded");
 const CACHE_DIR = path.join(process.cwd(), "cache");
 const LEADERBOARD_FILE = path.join(CACHE_DIR, "leaderboard.json");
 
-const MAX_QUESTIONS_PER_SESSION = 100; // protects the free services
+const MAX_QUESTIONS_PER_SESSION = 100;
 const NEXT_DELAY_MS = 1500;
+const TRIVIA_MIN_INTERVAL_MS = 5000;
+const MAX_TRIVIA_WAITERS = 8;
+let triviaNextAt = 0;
+let triviaWaiters = 0;
 
 const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -325,36 +329,47 @@ Return ONLY this JSON object and nothing else (no markdown fences, no commentary
 
 // ---- Open Trivia DB (last resort for courses and W3 topics) ----
 async function fetchTriviaFallback(subjectKey) {
-    const category = TRIVIA_CATEGORY[subjectKey] || 18;
-    const { data } = await axios.get("https://opentdb.com/api.php", {
-        params: {
-            amount: 1,
-            category,
-            difficulty: "hard",
-            type: "multiple",
-            encode: "url3986"
-        },
-        timeout: 10000
-    });
+    if (triviaWaiters >= MAX_TRIVIA_WAITERS) throw new Error("Open Trivia DB fallback is busy; try again shortly.");
+    triviaWaiters++;
+    const requestAt = Math.max(Date.now(), triviaNextAt);
+    triviaNextAt = requestAt + TRIVIA_MIN_INTERVAL_MS;
 
-    if (data?.response_code !== 0 || !data.results?.length) {
-        throw new Error("No trivia available");
+    try {
+        const delay = requestAt - Date.now();
+        if (delay > 0) await sleep(delay);
+        const category = TRIVIA_CATEGORY[subjectKey] || 18;
+        const { data } = await axios.get("https://opentdb.com/api.php", {
+            params: {
+                amount: 1,
+                category,
+                difficulty: "hard",
+                type: "multiple",
+                encode: "url3986"
+            },
+            timeout: 10000
+        });
+
+        if (data?.response_code !== 0 || !data.results?.length) {
+            throw new Error("No trivia available");
+        }
+
+        const r = data.results[0];
+        const dec = s => decodeURIComponent(s);
+        const correct = dec(r.correct_answer);
+        const all = shuffle([correct, ...r.incorrect_answers.map(dec)]);
+
+        const keys = ["a", "b", "c", "d"];
+        const option = {};
+        let answer = "";
+        all.slice(0, 4).forEach((text, i) => {
+            option[keys[i]] = text;
+            if (text === correct) answer = keys[i];
+        });
+
+        return { question: dec(r.question), option, answer, source: "trivia" };
+    } finally {
+        triviaWaiters--;
     }
-
-    const r = data.results[0];
-    const dec = s => decodeURIComponent(s);
-    const correct = dec(r.correct_answer);
-    const all = shuffle([correct, ...r.incorrect_answers.map(dec)]);
-
-    const keys = ["a", "b", "c", "d"];
-    const option = {};
-    let answer = "";
-    all.slice(0, 4).forEach((text, i) => {
-        option[keys[i]] = text;
-        if (text === correct) answer = keys[i];
-    });
-
-    return { question: dec(r.question), option, answer, source: "trivia" };
 }
 
 async function generateQuestion(subjectKey, topicHint, examContext = {}) {
@@ -483,7 +498,7 @@ async function postQuestion(sock, threadID, session, qd) {
 
     const isAi = has(AI_SUBJECTS, session.subject);
     let tag = "";
-    if (qd.source === "trivia") tag = " | General trivia (hard)";
+    if (qd.source === "trivia") tag = " | Open Trivia DB · opentdb.com · CC BY-SA 4.0";
     else if (qd.source === "ai") tag = isAi ? " | Level: HARD" : " | AI-generated";
 
     const info =
