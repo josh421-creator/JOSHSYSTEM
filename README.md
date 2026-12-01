@@ -5,7 +5,7 @@
 ## What it does
 
 - **Group management:** moderation, warnings, member controls, polls and group information.
-- **Games and learning:** chess, checkers, Minesweeper, spelling challenges, subject quizzes and C++ practice.
+- **Games and learning:** chess, checkers, Minesweeper, spelling challenges, subject quizzes, C++ practice and a Groq-powered beginner tutor with SVG diagrams (`!tutor`).
 - **Media and creativity:** stickers, profile images, lyrics, logo effects and supported media downloads.
 - **Virtual economy:** balances, daily rewards, jobs, transfers, inventories, a shop, auctions and rankings.
 - **Near AGI (`!chat`):** Groq-powered AI assistant with multi-step autonomous planning, self-healing, persistent memory, Troy voice-note explanations (`!say` / chat), web & deep research (`!research`), code/project zip builder, server terminal & file tools, and n8n-style automations (`!n8n`, `POST /webhook/:id`).
