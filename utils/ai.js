@@ -5,8 +5,7 @@ import axios from "axios";
 import fs from "fs-extra";
 import path from "node:path";
 import zlib from "node:zlib";
-import dns from "node:dns/promises";
-import net from "node:net";
+import { safePublicRequest } from "./safe-http.js";
 import AdmZip from "adm-zip";
 import FormData from "form-data";
 
@@ -540,22 +539,11 @@ export async function deepResearch(query) {
     return `SEARCH RESULTS:\n${searchText.slice(0, 1500)}\n\nPAGE CONTENTS:\n${pages.join("\n\n---\n\n")}`.slice(0, 7500);
 }
 
-function privateIp(ip) {
-    if (net.isIPv6(ip)) return /^(::1|fc|fd|fe80)/i.test(ip);
-    const [a, b] = ip.split(".").map(Number);
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
-}
-
 export async function readPage(url) {
     const parsed = new URL(url);
     if (!/^https?:$/.test(parsed.protocol)) throw new Error("Only http and https links are allowed");
-    const host = parsed.hostname;
-    if (/^(localhost|.*\.local|.*\.internal)$/i.test(host)) throw new Error("That address is not allowed");
-    const addresses = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true });
-    if (addresses.some(a => privateIp(a.address))) throw new Error("That address is not allowed");
-
-    const { data } = await axios.get(url, {
-        timeout: 15000, maxContentLength: 3 * 1024 * 1024, maxRedirects: 3, responseType: "text",
+    const { data } = await safePublicRequest(parsed.toString(), {
+        timeout: 15000, maxContentLength: 3 * 1024 * 1024, responseType: "text",
         headers: { "User-Agent": UA }, transformResponse: r => r
     });
     return String(data)
