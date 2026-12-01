@@ -60,7 +60,9 @@ export async function lookupPhone(raw) {
         `WhatsApp JID: ${digits}@s.whatsapp.net`,
         `Country: ${country} (+${cc})`,
         `Timezone: ${tz}`,
-        `Carrier / Line: ${carrier}`
+        `Carrier / Line: ${carrier}`,
+        "Location is based on the number's numbering plan, not the phone's current position.",
+        "Carrier estimates from prefixes can be wrong, especially if a number was ported."
     ];
 
 
