@@ -1151,7 +1151,12 @@ export default {
             const goalId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
             const job = { id: goalId, label: goalText.slice(0, 80), threadID, step: 0, cancelRequested: false };
             activeGoals.set(goalKey, job);
-            await message.reply(`🎯 *Autonomous Goal Started*\n_${goalText.slice(0, 200)}_\n\nGoal ID: ${goalId} · running in the background (up to 16 steps). I'll message here when done.`);
+            try {
+                await message.reply(`🎯 *Autonomous Goal Started*\n_${goalText.slice(0, 200)}_\n\nGoal ID: ${goalId} · running in the background (up to 16 steps). I'll message here when done.`);
+            } catch (error) {
+                activeGoals.delete(goalKey);
+                throw error;
+            }
             (async () => {
                 try {
                     const out = await agent(context, `[AUTONOMOUS GOAL — complete every step thoroughly using tools, self-heal on errors, and deliver the final result]: ${goalText}`, false, { owner, away: false }, 16, job);
