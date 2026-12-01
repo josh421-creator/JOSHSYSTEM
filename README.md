@@ -21,7 +21,7 @@ Group deleted-message recovery is off by default and requires a group admin to e
 
 ## Cost and data sharing
 
-Non-AI features may contact their named services: `!run` sends code to Wandbox, IP lookup sends the target to ip-api.com, and optional media downloads contact the selected source. `!sharemedia` resends media directly in WhatsApp. Exam practice questions are generated through Groq, while general quizzes can use Open Trivia DB. The repo contains no API keys; check current provider terms and quotas, and do not send private code or personal information to public services.
+Non-AI features may contact their named services: `!run` sends code to Wandbox, IP lookup sends the target to ip-api.com, and optional media downloads contact the selected source. `!sharemedia` resends media directly in WhatsApp. Exam practice questions are generated through Groq, while general quizzes can use Open Trivia DB, with source credit shown in the quiz. The repo contains no API keys; check current provider terms and quotas, and do not send private code or personal information to public services.
 
 ## Quiet command handling
 
