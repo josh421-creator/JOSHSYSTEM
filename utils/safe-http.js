@@ -38,6 +38,10 @@ function blockedAddress(address) {
         /^2001:db8:/i.test(value) || !/^[23]/.test(value);
 }
 
+export function isPublicAddress(address) {
+    return !blockedAddress(address);
+}
+
 /**
  * Make one request to a public HTTP(S) host. DNS is checked and pinned for the
  * connection, and redirects are returned to the caller rather than followed.
