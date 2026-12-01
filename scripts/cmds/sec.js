@@ -4,6 +4,7 @@ import tls from "node:tls";
 import crypto from "node:crypto";
 import fs from "fs-extra";
 import path from "node:path";
+import { opendir } from "node:fs/promises";
 import { panel } from "../../utils/menu.js";
 import { safePublicRequest } from "../../utils/safe-http.js";
 import { lookupPhone, lookupIp, inspectSite } from "../../utils/osint.js";
@@ -70,45 +71,64 @@ async function scanLocalSource(rawDir = "") {
  const relative = path.relative(root, target);
  if (relative.startsWith("..") || path.isAbsolute(relative)) throw new Error("Choose a directory inside the bot project.");
  if (!await fs.pathExists(target) || !(await fs.stat(target)).isDirectory()) throw new Error("That project directory does not exist.");
+ const [realRoot, realTarget] = await Promise.all([fs.realpath(root), fs.realpath(target)]);
+ const realRelative = path.relative(realRoot, realTarget);
+ if (realRelative.startsWith("..") || path.isAbsolute(realRelative)) throw new Error("Choose a directory inside the bot project.");
 
- const pending = [{ dir: target, depth: 0 }];
+ const pending = [{ dir: realTarget, depth: 0 }];
  const findings = [];
- let scanned = 0, totalBytes = 0, truncated = false;
- const MAX_FILES = 250, MAX_FILE_BYTES = 1024 * 1024, MAX_TOTAL_BYTES = 8 * 1024 * 1024, MAX_FINDINGS = 25;
- while (pending.length && scanned < MAX_FILES && totalBytes < MAX_TOTAL_BYTES && findings.length < MAX_FINDINGS) {
+ let scanned = 0, considered = 0, totalBytes = 0, directories = 0, truncated = false;
+ const MAX_FILES = 250, MAX_DIRECTORIES = 500, MAX_FILE_BYTES = 1024 * 1024, MAX_TOTAL_BYTES = 8 * 1024 * 1024, MAX_FINDINGS = 25;
+ while (pending.length && considered < MAX_FILES && totalBytes < MAX_TOTAL_BYTES && findings.length < MAX_FINDINGS) {
   const { dir, depth } = pending.pop();
   let entries;
-  try { entries = await fs.readdir(dir, { withFileTypes: true }); } catch { continue; }
-  for (const entry of entries) {
-   if (SOURCE_SKIP.has(entry.name) || entry.name.startsWith(".env")) continue;
-   const full = path.join(dir, entry.name);
-   if (entry.isDirectory()) {
-    if (depth < 8) pending.push({ dir: full, depth: depth + 1 });
-    continue;
-   }
-   if (!entry.isFile() || !SOURCE_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) continue;
-   let stat;
-   try { stat = await fs.stat(full); } catch { continue; }
-   if (stat.size > MAX_FILE_BYTES || totalBytes + stat.size > MAX_TOTAL_BYTES) { truncated = true; continue; }
-   let lines;
-   try { lines = (await fs.readFile(full, "utf8")).split(/\r?\n/); } catch { continue; }
-   scanned++;
-   totalBytes += stat.size;
-   const rel = path.relative(root, full).replace(/\\/g, "/");
-   for (let i = 0; i < lines.length && findings.length < MAX_FINDINGS; i++) {
-    for (const rule of SOURCE_RULES) {
-     if (rule.pattern.test(lines[i])) {
-      findings.push(`${rule.severity.toUpperCase()} · ${rule.id} · ${rel}:${i + 1}`);
-      break;
+  try { entries = await opendir(dir); } catch { continue; }
+  try {
+   for await (const entry of entries) {
+    if (SOURCE_SKIP.has(entry.name) || entry.name.startsWith(".env")) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+     if (depth < 8 && directories < MAX_DIRECTORIES) {
+      pending.push({ dir: full, depth: depth + 1 });
+      directories++;
+     } else {
+      truncated = true;
+     }
+     continue;
+    }
+    if (!entry.isFile() || !SOURCE_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) continue;
+    considered++;
+    if (considered > MAX_FILES) { truncated = true; break; }
+    let stat;
+    try { stat = await fs.stat(full); } catch { continue; }
+    if (stat.size > MAX_FILE_BYTES || totalBytes + stat.size > MAX_TOTAL_BYTES) {
+     truncated = true;
+     if (totalBytes + stat.size > MAX_TOTAL_BYTES) break;
+     continue;
+    }
+    let lines;
+    try { lines = (await fs.readFile(full, "utf8")).split(/\r?\n/); } catch { continue; }
+    scanned++;
+    totalBytes += stat.size;
+    const rel = path.relative(root, full).replace(/\\/g, "/");
+    for (let i = 0; i < lines.length && findings.length < MAX_FINDINGS; i++) {
+     for (const rule of SOURCE_RULES) {
+      if (rule.pattern.test(lines[i])) {
+       findings.push(rule.severity.toUpperCase() + " · " + rule.id + " · " + rel + ":" + (i + 1));
+       break;
+      }
      }
     }
+    if (considered >= MAX_FILES || totalBytes >= MAX_TOTAL_BYTES || findings.length >= MAX_FINDINGS) {
+     truncated = true;
+     break;
+    }
    }
-   if (scanned >= MAX_FILES || totalBytes >= MAX_TOTAL_BYTES || findings.length >= MAX_FINDINGS) {
-    truncated = pending.length > 0 || entries.length > 0;
-    break;
-   }
+  } catch {
+   truncated = true;
   }
  }
+ if (pending.length) truncated = true;
  return { findings, scanned, totalBytes, truncated };
 }
 
