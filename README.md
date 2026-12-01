@@ -21,7 +21,7 @@ Group deleted-message recovery is off by default and requires a group admin to e
 
 ## Cost and data sharing
 
-Groq is the only hosted AI inference provider in the bot for chat, quiz generation, translation, voice, and illustration prompts. Illustration prompts go to Groq; the returned SVG is rendered locally. Groq may offer free usage, but its quotas and limits can change; you need your own key, and this project cannot promise unlimited or permanently free inference. Web research uses keyless DuckDuckGo and Wikipedia sources. Phone lookup uses local prefix estimates. Non-AI features may contact their named services: `!run` sends code to Wandbox, `!sharemedia` sends media directly in WhatsApp without a separate hosting API, and IP lookup sends the target to ip-api.com. Exam-bank and media-download integrations are optional and may contact their named third-party services when configured. The repo contains no API keys; check each provider’s current terms and quota, and do not send private code or personal information to public services.
+Non-AI features may contact their named services: `!run` sends code to Wandbox, IP lookup sends the target to ip-api.com, and optional media downloads contact the selected source. `!sharemedia` resends media directly in WhatsApp. Exam practice questions are generated through Groq, while general quizzes can use Open Trivia DB. The repo contains no API keys; check current provider terms and quotas, and do not send private code or personal information to public services.
 
 ## Quiet command handling
 
