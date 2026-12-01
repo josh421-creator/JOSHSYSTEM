@@ -29,7 +29,11 @@ const handleDatabase = async ({ threadID, senderID, sock, event }) => {
         groupData.name = groupInfo?.subject || "Unknown Group";
       }
 
-      groupData.msgCount = (groupData.msgCount || 0) + 1;
+      const groupExtras = groupData.data && typeof groupData.data === "object" ? groupData.data : {};
+      groupData.data = {
+        ...groupExtras,
+        msgCount: (Number(groupExtras.msgCount) || 0) + 1
+      };
       await updateGroupData(groupData);
     }
   } catch (e) {
