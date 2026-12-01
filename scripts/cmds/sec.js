@@ -34,6 +34,8 @@ const LOOPBACK_TARGETS = new Set(["localhost", "127.0.0.1", "::1"]);
 function hostFromTarget(value) {
  const raw = String(value || "").trim();
  if (!raw) return "";
+ const bareIp = raw.replace(/^\\[|\\]$/g, "");
+ if (net.isIP(bareIp) === 6) return bareIp.toLowerCase();
  try {
   const parsed = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
   return parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase().replace(/\.$/, "");
@@ -254,7 +256,9 @@ export default {
    try { address = await resolveScanAddress(domain); }
    catch (error) { return message.reply(error.message); }
    const cert = await new Promise((resolve, reject) => {
-    const s = tls.connect({ host: address, port: 443, servername: domain, timeout: 8000 }, () => {
+    const tlsOptions = { host: address, port: 443, timeout: 8000 };
+    if (!net.isIP(domain)) tlsOptions.servername = domain;
+    const s = tls.connect(tlsOptions, () => {
      const c = s.getPeerCertificate();
      const proto = s.getProtocol();
      s.end();
