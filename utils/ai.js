@@ -89,6 +89,7 @@ async function completeOpenAICompat({ baseUrl, apiKey, model, messages, tools, m
     return { message, model, finish: choice.finish_reason };
 }
 
+// AI inference is routed through Groq only; provider failures are returned to the caller.
 export async function complete({ messages, tools, kind = "text", maxTokens = 2048, temperature = 0.7, timeout = 60000 }) {
     const failures = [];
 
@@ -144,31 +145,8 @@ export async function complete({ messages, tools, kind = "text", maxTokens = 204
         failures.push("GROQ_API_KEY not set");
     }
 
-    // Fallback 1: Cerebras (ultra-fast OpenAI-compatible API)
-    if (cerebrasKey() && kind !== "vision") {
-        for (const model of list(process.env.CEREBRAS_MODEL, "llama-3.3-70b", "qwen-3-32b")) {
-            try {
-                return await completeOpenAICompat({
-                    baseUrl: "https://api.cerebras.ai/v1", apiKey: cerebrasKey(), model,
-                    messages, tools, maxTokens, temperature, timeout
-                });
-            } catch (e) { failures.push(`cerebras/${model}: ${e.message.slice(0, 120)}`); }
-        }
-    }
 
-    // Fallback 2: Local Ollama / OpenAI-compatible endpoint
-    if (ollamaUrl()) {
-        const model = process.env.OLLAMA_MODEL || "llama3.2";
-        try {
-            return await completeOpenAICompat({
-                baseUrl: ollamaUrl().endsWith("/v1") ? ollamaUrl() : `${ollamaUrl()}/v1`,
-                apiKey: process.env.OLLAMA_API_KEY || "", model,
-                messages, tools: kind === "vision" ? undefined : tools, maxTokens, temperature, timeout
-            });
-        } catch (e) { failures.push(`ollama/${model}: ${e.message.slice(0, 120)}`); }
-    }
-
-    throw new Error(failures.join(" | ") || "AI request failed — set GROQ_API_KEY, CEREBRAS_API_KEY, or OLLAMA_URL in .env");
+    throw new Error(failures.join(" | ") || "AI request failed — set GROQ_API_KEY in .env");
 }
 
 // Simple helper: one question in, text out.
