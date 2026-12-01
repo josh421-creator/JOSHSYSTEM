@@ -1118,7 +1118,7 @@ async function agent(ctx, userContent, withImage, flags, maxSteps = 12, control 
         }
 
         const compactHistory = earlierToolSummaries.length
-            ? [{ role: "assistant", content: "Earlier tool results (compact memory):\\n" + earlierToolSummaries.join("\\n").slice(0, 3200) }]
+            ? [{ role: "assistant", content: "Earlier tool results (compact memory):\n" + earlierToolSummaries.join("\n").slice(0, 3200) }]
             : [];
         messages.splice(agentHistoryStart, messages.length - agentHistoryStart, ...compactHistory, ...toolRounds.flatMap(round => round.messages));
     }
