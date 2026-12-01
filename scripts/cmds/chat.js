@@ -850,6 +850,8 @@ async function agent(ctx, userContent, withImage, flags, maxSteps = 12) {
 /*  One turn                                                            */
 /* ------------------------------------------------------------------ */
 const queues = new Map();
+const activeGoals = new Map();
+const MAX_ACTIVE_GOALS = 2;
 const lastSeen = new Map();
 const lastNotify = new Map();
 
@@ -1089,6 +1091,10 @@ export default {
         if (sub === "goal") {
             const goalText = args.slice(1).join(" ").trim();
             if (!goalText) return message.reply("Usage: `!chat goal <complex task>` — Near runs up to 16 autonomous steps in the background and delivers the result here.");
+            const goalKey = chatScope(context);
+            if (activeGoals.has(goalKey)) return message.reply("A goal is already running for this chat. Wait for it to finish.");
+            if (activeGoals.size >= MAX_ACTIVE_GOALS) return message.reply("The server is at its background-goal limit. Try again when a current goal finishes.");
+            activeGoals.set(goalKey, Date.now());
             await message.reply(`🎯 *Autonomous Goal Started*\n_${goalText.slice(0, 200)}_\n\nRunning in the background (up to 16 steps). I'll message here when done.`);
             (async () => {
                 try {
@@ -1096,6 +1102,8 @@ export default {
                     if (out) await sendText(context.sock, threadID, `🎯 *Goal Complete*\n\n${out}`, event);
                 } catch (e) {
                     await sendText(context.sock, threadID, `⚠️ *Goal Stopped:* ${String(e.message).slice(0, 250)}`, event);
+                } finally {
+                    activeGoals.delete(goalKey);
                 }
             })();
             return;
