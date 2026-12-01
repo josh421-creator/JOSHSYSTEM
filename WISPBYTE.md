@@ -28,6 +28,10 @@ Chat history and saved facts have fixed caps. Groq inference uses a shared limit
 
 Wispbyte's free account guidance currently says to sign in to the client panel at least once every two weeks to keep a free server running; check its current [Getting Started guide](https://wispbyte.com/kb/getting-started) for any policy changes.
 
+## Recovering goals after a restart
+
+Background goal checkpoints are stored locally in `cache/chat_goals.json` (up to 20 recent goals). Keep the `cache/` directory on persistent server storage and include it in backups if you want checkpoints to survive a rebuild or data reset. After the bot reconnects, use `!chat tasks` to find an interrupted goal and `!chat resume <goal-id>` to continue it. Resuming is explicit because a restart can happen after an action completed but before its checkpoint was written; the agent is instructed to inspect the current state before continuing.
+
 ## Code execution and privacy
 
 `!run` sends source code and stdin to the public Wandbox compiler service. It requires no paid compiler API key, but code is sent outside your server. The runner allows one active compile and three waiting; excess requests receive a busy response, and simultaneous compiler-list refreshes share one request. Do not submit private source, passwords, API keys, or personal data. The available languages are the compilers Wandbox lists at runtime; the bot does not bundle an interpreter/compiler for every language.
