@@ -834,8 +834,12 @@ async function runBotCommand(ctx, { command }) {
     const owner = safeOwner(ctx);
     if (!owner && rank(ctx) < minimumLevel(cmd)) return "The user does not have permission for that command.";
 
-    if (SENSITIVE.has(real) && !owner) {
-        return `"${real}" is a sensitive command. Only Josh can run it.`;
+    if (SENSITIVE.has(real)) {
+        if (!owner) return `"${real}" is a sensitive command. Only Josh can run it.`;
+        setPendingConfirmation(`${chatScope(ctx)}:${ctx.senderID}`, {
+            kind: "command", real, args, until: Date.now() + 120000
+        });
+        return `"${real}" is sensitive. Ask Josh to reply "confirm" within 2 minutes to run: !${real}${args.length ? " " + args.join(" ") : ""}`;
     }
     await execCommand(ctx, cmd, args);
     return `The command ${real} was run effortlessly; its output went to the chat.`;
