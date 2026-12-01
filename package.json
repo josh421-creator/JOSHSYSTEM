@@ -22,7 +22,6 @@
   "description": "JOSHSYSTEM is a modular WhatsApp automation bot built with Node.js and Baileys.",
   "repository": "https://github.com/josh421-creator/JOSHSYSTEM",
   "dependencies": {
-    "@cerebras/cerebras_cloud_sdk": "^1.59.0",
     "@napi-rs/canvas": "^0.1.100",
     "@whiskeysockets/baileys": "^6.7.17",
     "adm-zip": "^0.5.16",
