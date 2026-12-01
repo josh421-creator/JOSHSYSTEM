@@ -1,24 +1,19 @@
-// Josh System - shared media downloader (used by sing, play, ytb, autolink).
-//
-// Order of attempts for a YouTube link:
-//   1. savenow            (only if SAVENOW_API_KEY is set in .env; the old built-in key now returns 401)
-//   2. your own APIs      (MEDIA_APIS in .env)
-//   3. yt-dlp             (downloaded automatically into cache/bin the first time it is needed)
-// Other sites (TikTok, Facebook, Instagram, X) try their own services first, then yt-dlp.
+// Josh System - shared media downloader using the open-source yt-dlp client.
+// Media URLs are sent directly to the source platform; no conversion API key is needed.
 import axios from "axios";
 import fs from "fs-extra";
 import path from "path";
 import yts from "yt-search";
 import { spawn, spawnSync } from "node:child_process";
+import dns from "node:dns/promises";
+import net from "node:net";
+import { isPublicAddress } from "./safe-http.js";
 import { isOwner } from "./access.js";
 
 const TMP_DIR = path.join(process.cwd(), "cache", "tmp");
 const BIN_DIR = path.join(process.cwd(), "cache", "bin");
 const UA =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
-
-export const SAVENOW_KEY = process.env.SAVENOW_API_KEY || "";
-export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Remove old leftovers from earlier runs
 try {
@@ -167,104 +162,6 @@ export async function downloadToFile(downloadUrl, { ext = "bin", maxBytes = 100 
 }
 
 /* ------------------------------------------------------------------ */
-/*  Source 1: savenow (needs SAVENOW_API_KEY)                           */
-/* ------------------------------------------------------------------ */
-async function viaSavenow(videoUrl, kind) {
-    if (!SAVENOW_KEY) throw new Error("skipped (no SAVENOW_API_KEY in .env)");
-    const formats = kind === "audio" ? ["mp3"] : ["480", "360"];
-    let refusal = "";
-
-    for (const format of formats) {
-        const apiUrl =
-            `https://p.savenow.to/ajax/download.php?copyright=0&format=${format}` +
-            `&url=${encodeURIComponent(videoUrl)}&api=${SAVENOW_KEY}`;
-
-        let data;
-        try {
-            ({ data } = await axios.get(apiUrl, { timeout: 30000, headers: { "User-Agent": UA } }));
-        } catch (error) {
-            if (error.response?.status === 401) throw new Error("savenow rejected the key (401). Get a new key and put it in SAVENOW_API_KEY");
-            throw error;
-        }
-
-        if (!data?.success || !data.progress_url) {
-            refusal = String(JSON.stringify(data) || "").slice(0, 120);
-            continue;
-        }
-        for (let i = 0; i < 30; i++) {
-            const { data: progress } = await axios.get(data.progress_url, { timeout: 15000, headers: { "User-Agent": UA } });
-            const link = progress?.download_url || progress?.url;
-            if (link) return { downloadUrl: link, title: data.info?.title || data.title || "", quality: format === "mp3" ? "MP3" : `${format}p`, source: "savenow" };
-            await sleep(2000);
-        }
-        throw new Error("savenow took too long");
-    }
-    throw new Error(`savenow refused the job ${refusal}`);
-}
-
-/* ------------------------------------------------------------------ */
-/*  Source 2: extra APIs you add in .env                                */
-/*  MEDIA_APIS=https://example.com/ytmp3?url={url},https://x.com/a?link={url}&type={type}
-/* ------------------------------------------------------------------ */
-const extraTemplates = () =>
-    String(process.env.MEDIA_APIS || "").split(",").map(s => s.trim()).filter(Boolean);
-
-function hostOf(template) {
-    try { return new URL(template.replace(/\{[^}]*\}/g, "x")).hostname; }
-    catch (error) { return "extra-api"; }
-}
-
-function collectUrls(node, out = [], key = "") {
-    if (typeof node === "string") {
-        if (/^https?:\/\//i.test(node)) out.push({ key, url: node });
-    } else if (Array.isArray(node)) node.forEach(item => collectUrls(item, out, key));
-    else if (node && typeof node === "object") for (const [k, v] of Object.entries(node)) collectUrls(v, out, k);
-    return out;
-}
-
-function pickMediaUrl(json, kind) {
-    const urls = collectUrls(json).filter(
-        u => !/(thumb|image|cover|avatar|poster|icon)/i.test(u.key) && !/\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(u.url)
-    );
-    if (!urls.length) return null;
-    const ext = kind === "audio" ? /\.(mp3|m4a|opus|aac|webm)(\?|$)/i : /\.(mp4|webm|mkv)(\?|$)/i;
-    return (urls.find(u => ext.test(u.url)) || urls.find(u => /download|dl|link|url|play|hd|sd|mp3|mp4/i.test(u.key)) || urls[0]).url;
-}
-
-async function viaExtra(template, sourceUrl, kind) {
-    const endpoint = template.replace("{url}", encodeURIComponent(sourceUrl)).replace("{type}", kind === "audio" ? "mp3" : "mp4");
-    const { data } = await axios.get(endpoint, { timeout: 45000, headers: { "User-Agent": UA } });
-    const link = pickMediaUrl(data, kind);
-    if (!link) throw new Error("no media link in the reply");
-    return { downloadUrl: link, title: data?.title || data?.data?.title || data?.result?.title || "", quality: "", source: hostOf(template) };
-}
-
-/* ------------------------------------------------------------------ */
-/*  Other-site services                                                 */
-/* ------------------------------------------------------------------ */
-async function viaTikwm(url) {
-    const { data } = await axios.get("https://www.tikwm.com/api/", { params: { url, hd: 1 }, timeout: 30000, headers: { "User-Agent": UA } });
-    if (data?.code !== 0 || !data.data) throw new Error(data?.msg || "TikWM returned no data");
-    const d = data.data;
-    let link = d.hdplay || d.play;
-    if (!link) throw new Error("TikWM returned no video link");
-    if (link.startsWith("/")) link = "https://www.tikwm.com" + link;
-    return { title: d.title || "TikTok video", downloadUrl: link, quality: d.hdplay ? "HD" : "Standard", source: "tikwm" };
-}
-
-async function viaPriyanshi(url) {
-    const { data: response } = await axios.get(
-        `https://dev-priyanshi.onrender.com/api/alldl?url=${encodeURIComponent(url)}`,
-        { timeout: 45000, headers: { "User-Agent": UA } }
-    );
-    if (!response?.status || !response.data) throw new Error("Invalid API response");
-    const data = response.data;
-    const downloadUrl = data.high || data.low;
-    if (!downloadUrl) throw new Error("No download URL found");
-    return { title: data.title || "Video", downloadUrl, quality: data.high ? "High" : "Low", source: "priyanshi" };
-}
-
-/* ------------------------------------------------------------------ */
 /*  Source 3: yt-dlp (installs itself into cache/bin)                   */
 /* ------------------------------------------------------------------ */
 const isWin = process.platform === "win32";
@@ -404,36 +301,36 @@ async function viaYtdlp(url, kind, maxBytes) {
 /*  The one function the commands call                                  */
 /* ------------------------------------------------------------------ */
 // Returns { file, size, ext, mime, title, quality, source }. The caller deletes the file.
-export async function getMedia({ url, kind = "video", platform = "youtube", maxBytes = 100 * 1024 * 1024 }) {
-    const wantExt = kind === "audio" ? "mp3" : "mp4";
-    const fromLink = run => async () => {
-        const link = await run();
-        const saved = await downloadToFile(link.downloadUrl, { ext: wantExt, maxBytes });
-        const type = String(saved.type).split(";")[0];
-        return { file: saved.file, size: saved.size, ext: wantExt, mime: /^(audio|video)\//.test(type) ? type : "", title: link.title, quality: link.quality, source: link.source };
-    };
-
-    const attempts = [];
-    if (platform === "youtube") {
-        attempts.push({ name: "savenow", run: fromLink(() => viaSavenow(url, kind)) });
-    } else {
-        if (platform === "tiktok") attempts.push({ name: "tikwm", run: fromLink(() => viaTikwm(url)) });
-        attempts.push({ name: "priyanshi", run: fromLink(() => viaPriyanshi(url)) });
+async function validatePublicMediaUrl(raw) {
+    let url;
+    try { url = new URL(String(raw || "").trim()); }
+    catch { throw new Error("Provide a full public http(s) media URL."); }
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+        throw new Error("Only public http(s) media URLs without embedded credentials are allowed.");
     }
-    for (const t of extraTemplates()) attempts.push({ name: hostOf(t), run: fromLink(() => viaExtra(t, url, kind)) });
-    attempts.push({ name: "yt-dlp", run: () => viaYtdlp(url, kind, maxBytes) });
-
-    const errors = [];
-    for (const attempt of attempts) {
-        try {
-            const result = await attempt.run();
-            result.mime = result.mime || (kind === "audio" ? AUDIO_MIME[result.ext] || "audio/mpeg" : "video/mp4");
-            console.log(`[media] ${attempt.name} worked (${result.size} bytes)`);
-            return result;
-        } catch (error) {
-            errors.push(`${attempt.name}: ${error.message}`);
-            console.error(`[media] ${attempt.name} failed:`, error.response?.status || "", error.message);
-        }
+    const hostname = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    if (!hostname || /^(localhost|.*\.local|.*\.internal)$/i.test(hostname)) {
+        throw new Error("Private network addresses are not allowed.");
     }
-    throw new Error(errors.join(" | "));
+    const addresses = net.isIP(hostname)
+        ? [{ address: hostname }]
+        : await dns.lookup(hostname, { all: true, verbatim: true });
+    if (!addresses.length || addresses.some(item => !isPublicAddress(item.address))) {
+        throw new Error("Media URL must resolve only to public IP addresses.");
+    }
+    return url.toString();
+}
+
+/* ------------------------------------------------------------------ */
+/*  The one function the commands call                                  */
+/* ------------------------------------------------------------------ */
+// Returns { file, size, ext, mime, title, quality, source }. The caller deletes the file.
+export async function getMedia({ url, kind = "video", maxBytes = 100 * 1024 * 1024 } = {}) {
+    if (!["audio", "video"].includes(kind)) throw new Error("Choose audio or video.");
+    const publicUrl = await validatePublicMediaUrl(url);
+    const result = await viaYtdlp(publicUrl, kind, maxBytes);
+    result.mime = kind === "audio"
+        ? AUDIO_MIME[result.ext] || "audio/mpeg"
+        : result.ext === "webm" ? "video/webm" : "video/mp4";
+    return result;
 }
