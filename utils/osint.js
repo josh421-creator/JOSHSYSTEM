@@ -2,6 +2,11 @@
 import axios from "axios";
 import dns from "node:dns/promises";
 import net from "node:net";
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { IPv4, IPv6, loadVectorIndexFromFile, newWithVectorIndex } from "ip2region.js";
 import { safePublicRequest, isPublicAddress } from "./safe-http.js";
 import { describeImage, deepResearch } from "./ai.js";
 
@@ -72,6 +77,14 @@ export async function lookupPhone(raw) {
 const IP_LOOKUP_CACHE = new Map();
 const IP_LOOKUP_CACHE_TTL = 60 * 60 * 1000;
 const MAX_IP_LOOKUP_CACHE = 256;
+const IP2REGION_FILES = {
+    4: { file: "ip2region_v4.xdb", size: 11123858, gitBlobSha: "c6fabeda4715a7400f36ad9091eea662204b1937" },
+    6: { file: "ip2region_v6.xdb", size: 37283761, gitBlobSha: "d0eb5b3ea98589c8b6ad77e9e7d5fd5afe600971" }
+};
+const IP2REGION_COMMIT = "f1781b7f9b7a17c96246433d83804404f0a22120";
+const IP2REGION_DIR = path.resolve("cache", "ip2region");
+const IP2REGION_SEARCHERS = new Map();
+const IP2REGION_LOADING = new Map();
 
 function normalizeIpLookupHost(raw) {
     const value = String(raw || "").trim().slice(0, 2048);
@@ -87,18 +100,77 @@ function normalizeIpLookupHost(raw) {
 }
 
 function formatIpLookup(requested, data) {
-    const connection = data.connection || {};
-    const fields = [
+    return [
         "Requested: " + requested,
         "Resolved IP: " + (data.ip || "unknown"),
-        "Location: " + [data.city, data.region, data.country].filter(Boolean).join(", "),
-        "Coords: " + [data.latitude, data.longitude].filter(value => value !== undefined && value !== null).join(", "),
-        "Timezone: " + (data.timezone?.id || "unknown"),
-        "ISP: " + (connection.isp || "unknown"),
-        "Org / ASN: " + [connection.org, connection.asn ? "AS" + connection.asn : ""].filter(Boolean).join(" · "),
-        "IP geolocation is approximate; it cannot locate a phone or household."
-    ];
-    return fields.join("\n");
+        "Country / region: " + [data.country, data.area].filter(Boolean).join(", "),
+        "ISP: " + (data.isp || "unknown"),
+        "IP geolocation is approximate; it cannot locate a phone or household.",
+        "Lookup uses the local ip2region database; results can be outdated."
+    ].join("\n");
+}
+
+async function hashGitBlob(filePath, expectedSize) {
+    const hash = createHash("sha1").update(Buffer.from("blob " + expectedSize + "\0"));
+    let size = 0;
+    for await (const chunk of createReadStream(filePath)) {
+        size += chunk.length;
+        hash.update(chunk);
+    }
+    return { size, sha: hash.digest("hex") };
+}
+
+async function ensureIp2regionFile(version) {
+    const metadata = IP2REGION_FILES[version];
+    const filePath = path.join(IP2REGION_DIR, metadata.file);
+    await fs.mkdir(IP2REGION_DIR, { recursive: true });
+    try {
+        const stat = await fs.stat(filePath);
+        if (stat.size === metadata.size) {
+            const actual = await hashGitBlob(filePath, metadata.size);
+            if (actual.size === metadata.size && actual.sha === metadata.gitBlobSha) return filePath;
+        }
+    } catch {}
+
+    const url = "https://raw.githubusercontent.com/lionsoul2014/ip2region/" + IP2REGION_COMMIT + "/data/" + metadata.file;
+    const response = await safePublicRequest(url, {
+        timeout: 90000,
+        maxContentLength: metadata.size,
+        maxBodyLength: metadata.size,
+        responseType: "arraybuffer",
+        headers: { Accept: "application/octet-stream" }
+    });
+    const bytes = Buffer.from(response.data);
+    const hash = createHash("sha1").update(Buffer.from("blob " + bytes.length + "\0")).update(bytes).digest("hex");
+    if (bytes.length !== metadata.size || hash !== metadata.gitBlobSha) {
+        throw new Error("Downloaded database did not match its pinned upstream hash.");
+    }
+
+    const tempPath = filePath + ".download";
+    try {
+        await fs.writeFile(tempPath, bytes, { flag: "w" });
+        await fs.rename(tempPath, filePath);
+    } catch (error) {
+        await fs.rm(tempPath, { force: true });
+        throw error;
+    }
+    return filePath;
+}
+
+async function getIp2regionSearcher(version) {
+    if (IP2REGION_SEARCHERS.has(version)) return IP2REGION_SEARCHERS.get(version);
+    if (!IP2REGION_LOADING.has(version)) {
+        const loading = (async () => {
+            const filePath = await ensureIp2regionFile(version);
+            const versionCode = version === 4 ? IPv4 : IPv6;
+            const vectorIndex = loadVectorIndexFromFile(filePath);
+            const searcher = newWithVectorIndex(versionCode, filePath, vectorIndex);
+            IP2REGION_SEARCHERS.set(version, searcher);
+            return searcher;
+        })().finally(() => IP2REGION_LOADING.delete(version));
+        IP2REGION_LOADING.set(version, loading);
+    }
+    return IP2REGION_LOADING.get(version);
 }
 
 export async function lookupIp(target) {
@@ -124,33 +196,26 @@ export async function lookupIp(target) {
     }
     if (cached) IP_LOOKUP_CACHE.delete(ip);
 
-    const response = await safePublicRequest("https://ipwho.is/" + ip, {
-        timeout: 10000,
-        maxContentLength: 32 * 1024,
-        headers: { Accept: "application/json" }
-    });
-    const data = response.data || {};
-    if (data.success !== true) return "Lookup failed: " + String(data.message || "provider rejected the query").slice(0, 120);
-
-    const result = {
-        ip: String(data.ip || ip).slice(0, 64),
-        city: String(data.city || "").slice(0, 100),
-        region: String(data.region || "").slice(0, 100),
-        country: String(data.country || "").slice(0, 100),
-        latitude: data.latitude,
-        longitude: data.longitude,
-        timezone: data.timezone && typeof data.timezone === "object" ? { id: String(data.timezone.id || "").slice(0, 80) } : null,
-        connection: data.connection && typeof data.connection === "object" ? {
-            isp: String(data.connection.isp || "").slice(0, 120),
-            org: String(data.connection.org || "").slice(0, 120),
-            asn: String(data.connection.asn || "").slice(0, 32)
-        } : {}
-    };
-    if (IP_LOOKUP_CACHE.size >= MAX_IP_LOOKUP_CACHE) {
-        IP_LOOKUP_CACHE.delete(IP_LOOKUP_CACHE.keys().next().value);
+    try {
+        const version = net.isIPv4(ip) ? 4 : 6;
+        const searcher = await getIp2regionSearcher(version);
+        const region = String(await searcher.search(ip) || "");
+        if (!region) return "No region record was found for that public IP.";
+        const parts = region.split("|");
+        const data = {
+            ip,
+            country: parts[0] && parts[0] !== "0" ? parts[0] : (parts[4] || "unknown"),
+            area: parts.slice(1, 3).filter(value => value && value !== "0").join(", "),
+            isp: parts[3] && parts[3] !== "0" ? parts[3] : "unknown"
+        };
+        if (IP_LOOKUP_CACHE.size >= MAX_IP_LOOKUP_CACHE) {
+            IP_LOOKUP_CACHE.delete(IP_LOOKUP_CACHE.keys().next().value);
+        }
+        IP_LOOKUP_CACHE.set(ip, { at: now, data });
+        return formatIpLookup(requested, data);
+    } catch (error) {
+        return "Local IP database unavailable: " + String(error?.message || error).slice(0, 160);
     }
-    IP_LOOKUP_CACHE.set(ip, { at: now, data: result });
-    return formatIpLookup(requested, result);
 }
 
 export async function inspectSite(rawUrl) {
