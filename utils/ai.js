@@ -13,6 +13,34 @@ const GROQ = "https://api.groq.com/openai/v1";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
 export const groqKey = () => process.env.GROQ_API_KEY || "";
+const MAX_GROQ_CONCURRENT = 2, MAX_GROQ_WAITING = 4;
+let activeGroqRequests = 0;
+const groqQueue = [];
+
+function startGroqRequest(job) {
+    activeGroqRequests++;
+    Promise.resolve().then(job.run).then(job.resolve, job.reject).then(() => {
+        activeGroqRequests--;
+        const next = groqQueue.shift();
+        if (next) startGroqRequest(next);
+    });
+}
+
+export function withGroqSlot(run) {
+    return new Promise((resolve, reject) => {
+        const job = { run, resolve, reject };
+        if (activeGroqRequests < MAX_GROQ_CONCURRENT && !groqQueue.length) {
+            startGroqRequest(job);
+        } else if (groqQueue.length >= MAX_GROQ_WAITING) {
+            const error = new Error("Groq is busy; try again shortly.");
+            error.code = "GROQ_QUEUE_FULL";
+            reject(error);
+        } else {
+            groqQueue.push(job);
+        }
+    });
+}
+
 const list = (...items) => [...new Set(items.flat().filter(Boolean))];
 
 // Order matters: the first one that works is used.
@@ -26,20 +54,27 @@ const PREF = {
 /*  Model discovery                                                     */
 /* ------------------------------------------------------------------ */
 let modelCache = { at: 0, ids: null };
+let modelFetch = null;
 
 export async function listModels(force = false) {
     if (!groqKey()) return null;
     if (!force && Date.now() - modelCache.at < 20 * 60 * 1000) return modelCache.ids;
-    try {
-        const { data } = await axios.get(`${GROQ}/models`, {
-            headers: { Authorization: `Bearer ${groqKey()}` },
-            timeout: 15000
-        });
-        modelCache = { at: Date.now(), ids: new Set((data?.data || []).map(m => m.id)) };
-    } catch (error) {
-        modelCache = { at: Date.now() - 19 * 60 * 1000, ids: modelCache.ids }; // try again in about a minute
-    }
-    return modelCache.ids;
+    if (modelFetch) return modelFetch;
+
+    modelFetch = (async () => {
+        try {
+            const { data } = await axios.get(`${GROQ}/models`, {
+                headers: { Authorization: `Bearer ${groqKey()}` },
+                timeout: 15000
+            });
+            modelCache = { at: Date.now(), ids: new Set((data?.data || []).map(m => m.id)) };
+        } catch (error) {
+            modelCache = { at: Date.now() - 19 * 60 * 1000, ids: modelCache.ids }; // try again in about a minute
+        }
+        return modelCache.ids;
+    })();
+    try { return await modelFetch; }
+    finally { modelFetch = null; }
 }
 
 async function candidates(kind) {
@@ -88,10 +123,10 @@ export async function complete({ messages, tools, kind = "text", maxTokens = 204
                         ...extras,
                         ...(tools?.length ? { tools, tool_choice: "auto" } : {})
                     };
-                    const { data } = await axios.post(`${GROQ}/chat/completions`, body, {
+                    const { data } = await withGroqSlot(() => axios.post(`${GROQ}/chat/completions`, body, {
                         headers: { "Content-Type": "application/json", Authorization: `Bearer ${groqKey()}` },
                         timeout
-                    });
+                    }));
                     const choice = data?.choices?.[0];
                     const message = choice?.message;
                     if (!message || (!message.content && !message.tool_calls?.length)) {
@@ -291,11 +326,11 @@ export async function transcribe(buffer, mime = "audio/ogg") {
     form.append("file", buffer, { filename: `voice.${ext}`, contentType: mime });
     form.append("model", process.env.GROQ_STT_MODEL || "whisper-large-v3-turbo");
     form.append("response_format", "json");
-    const { data } = await axios.post(`${GROQ}/audio/transcriptions`, form, {
+    const { data } = await withGroqSlot(() => axios.post(`${GROQ}/audio/transcriptions`, form, {
         headers: { ...form.getHeaders(), Authorization: `Bearer ${groqKey()}` },
         timeout: 60000,
         maxBodyLength: Infinity
-    });
+    }));
     return String(data?.text || "").trim();
 }
 
