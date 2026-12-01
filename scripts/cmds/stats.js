@@ -1,5 +1,6 @@
 import os from "node:os";
 import { panel } from "../../utils/menu.js";
+import { getTableCounts } from "../../utils/data.js";
 
 export function formatBytes(bytes) {
  const value = Math.max(0, Number(bytes) || 0);
@@ -14,12 +15,12 @@ export function formatUptime(seconds) {
 export default {
  config: { name: "stats", aliases: ["status", "ping"], usage: "!stats",
   description: "Inspect runtime health, session status and resource usage", category: "utility", role: 0 },
- async onRun({ sock, event, threadID, getTable }) {
+ async onRun({ sock, event, threadID }) {
   const started = Date.now();
   const pending = await sock.sendMessage(threadID, {
    text: panel("System telemetry", ["STATE    Sampling runtime metrics"])
   }, { quoted: event });
-  const [users, threads] = await Promise.all([getTable("userData"), getTable("groupData")]);
+  const counts = await getTableCounts();
   const memory = process.memoryUsage();
   const total = os.totalmem(), free = os.freemem(), cpus = os.cpus(), client = global.client;
   const report = panel("System telemetry", [
@@ -36,7 +37,7 @@ export default {
    `HOST RAM ${formatBytes(total - free)} / ${formatBytes(total)}`,
    `CPU      ${cpus.length} logical cores · ${cpus[0]?.model || "Unavailable"}`, "",
    "*Registry*",
-   `MODULES  ${client.commands.size}`, `USERS    ${users.length}`, `GROUPS   ${threads.length}`,
+   `MODULES  ${client.commands.size}`, `USERS    ${counts.users}`, `GROUPS   ${counts.groups}`,
    "INPUT    !commands · Chat opt-in required"
   ], "Josh System · Runtime telemetry");
   await sock.sendMessage(threadID, { text: report, edit: pending.key });
