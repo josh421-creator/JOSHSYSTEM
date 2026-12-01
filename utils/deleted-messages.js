@@ -16,6 +16,7 @@ let settings = {};
 try {
     settings = JSON.parse(fs.readFileSync(SETTINGS_FILE, "utf8")) || {};
 } catch {}
+if (!settings || typeof settings !== "object" || Array.isArray(settings)) settings = {};
 
 const active = new Map();
 const activeByChat = new Map();
@@ -31,6 +32,15 @@ const messageKey = (account, chat, id) => account + "|" + chat + "|" + id;
 const chatKey = (account, chat) => account + "|" + chat;
 
 function persistSettings() {
+    let current = {};
+    try {
+        const loaded = JSON.parse(fs.readFileSync(SETTINGS_FILE, "utf8"));
+        if (loaded && typeof loaded === "object" && !Array.isArray(loaded)) current = loaded;
+    } catch {}
+    for (const [chat, value] of Object.entries(settings)) {
+        current[chat] = { ...(current[chat] || {}), antiDelete: Boolean(value.antiDelete) };
+    }
+    settings = current;
     fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
     const tmp = SETTINGS_FILE + ".tmp";
     fs.writeFileSync(tmp, JSON.stringify(settings, null, 2), { mode: 0o600 });
@@ -123,7 +133,7 @@ function removeActiveKey(key, accountChat) {
     if (!list.length) activeByChat.delete(accountChat);
 }
 
-export function captureIncoming({ account, chat, event, sender, name }) {
+export function captureIncoming({ account, chat, event, sender, name, sock }) {
     if (!antiDeleteEnabled(chat) || event.key?.fromMe || !event.key?.id) return;
     prune();
     const key = messageKey(account, chat, event.key.id);
@@ -183,6 +193,7 @@ export function captureIncoming({ account, chat, event, sender, name }) {
         key,
         entry,
         event: { key: event.key, message: event.message },
+        sock,
         resolve: resolveMedia
     });
     drainMediaQueue();
@@ -208,7 +219,7 @@ async function drainMediaQueue() {
                 };
                 const data = await downloadMediaMessage(task.event, "buffer", {}, {
                     logger: silent,
-                    reuploadRequest: undefined
+                    reuploadRequest: task.sock?.updateMediaMessage
                 });
                 if (!data?.length) {
                     task.entry.mediaNote = "unavailable";
@@ -296,6 +307,12 @@ export function listDeleted(chat, limit = 10) {
 }
 
 export function clearChat(chat) {
+    for (let i = mediaQueue.length - 1; i >= 0; i--) {
+        if (mediaQueue[i].entry.chat === chat) {
+            const [task] = mediaQueue.splice(i, 1);
+            task.resolve();
+        }
+    }
     for (const [key, entry] of active) {
         if (entry.chat === chat) forgetEntry(key, entry);
     }
@@ -314,10 +331,12 @@ export async function sendRecoveredMessage(sock, chat, entry) {
     const who = entry.name || entry.sender || "unknown sender";
     const head = "🗑️ Deleted message recovered from " + who;
     const text = String(entry.text || "").slice(0, 1200);
-    if (text) await sock.sendMessage(chat, { text: head + "\n" + text });
+    const hasBuffer = Boolean(entry.buffer?.length);
+    const canCaption = hasBuffer && ["image", "video", "document"].includes(entry.mediaType);
+    const caption = (head + (text ? "\\n" + text : "")).slice(0, 950);
+    if (text && !canCaption) await sock.sendMessage(chat, { text: head + "\\n" + text });
 
-    if (entry.buffer?.length) {
-        const caption = (head + (text ? "\n" + text : "")).slice(0, 950);
+    if (hasBuffer) {
         const bytes = Buffer.from(entry.buffer);
         switch (entry.mediaType) {
             case "image":
@@ -336,10 +355,10 @@ export async function sendRecoveredMessage(sock, chat, entry) {
                 await sock.sendMessage(chat, { document: bytes, mimetype: entry.mimetype || "application/octet-stream", fileName: entry.fileName || "recovered_file", caption });
                 break;
         }
-    } else if (entry.mediaType && !text) {
+    } else if (entry.mediaType) {
         const why = entry.mediaNote === "too large" ? "over the 2 MB media limit" :
             entry.mediaNote === "busy" ? "the media cache was busy" :
             "media could not be cached";
-        await sock.sendMessage(chat, { text: head + "\n[Media not retained: " + why + ".]" });
+        await sock.sendMessage(chat, { text: head + "\\n[Media not retained: " + why + ".]" });
     }
 }
