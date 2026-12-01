@@ -6,7 +6,7 @@ import fs from "fs-extra";
 import path from "node:path";
 import { opendir } from "node:fs/promises";
 import { panel } from "../../utils/menu.js";
-import { safePublicRequest } from "../../utils/safe-http.js";
+import { safePublicRequest, isPublicAddress } from "../../utils/safe-http.js";
 import { lookupPhone, lookupIp, inspectSite } from "../../utils/osint.js";
 
 const ROADMAP = [
@@ -52,6 +52,21 @@ function isAllowedTarget(value, { allowLoopback = false } = {}) {
   host === allowed ||
   (!net.isIP(host) && !net.isIP(allowed) && host.endsWith(`.${allowed}`))
  );
+}
+async function resolveScanAddress(value, { allowLoopback = false } = {}) {
+ const host = hostFromTarget(value);
+ if (!host) throw new Error("That host is invalid.");
+ if (allowLoopback && LOOPBACK_TARGETS.has(host)) return host === "localhost" ? "127.0.0.1" : host;
+ if (!isAllowedTarget(host, { allowLoopback })) {
+  throw new Error("Add this host to SEC_ALLOWED_TARGETS before running an active audit.");
+ }
+ if (net.isIP(host)) return host;
+
+ const addresses = await dns.lookup(host, { all: true, verbatim: true });
+ if (!addresses.length || addresses.some(item => !isPublicAddress(item.address))) {
+  throw new Error("This hostname resolves to a non-public address. For an authorized private lab, allowlist its IP address directly.");
+ }
+ return addresses[0].address;
 }
 
 const SOURCE_EXTENSIONS = new Set([".c", ".cc", ".cpp", ".cs", ".css", ".go", ".h", ".html", ".java", ".js", ".json", ".jsx", ".mjs", ".php", ".py", ".rb", ".rs", ".sh", ".sql", ".ts", ".tsx", ".yaml", ".yml"]);
@@ -235,9 +250,11 @@ export default {
   if (sub === "ssl" || sub === "tls") {
    const domain = hostFromTarget(args[1]);
    if (!domain) return message.reply("Usage: !sec ssl example.com");
-   if (!isAllowedTarget(domain)) return message.reply("Add this host to SEC_ALLOWED_TARGETS before running an active audit.");
+   let address;
+   try { address = await resolveScanAddress(domain); }
+   catch (error) { return message.reply(error.message); }
    const cert = await new Promise((resolve, reject) => {
-    const s = tls.connect(443, domain, { servername: domain, timeout: 8000 }, () => {
+    const s = tls.connect({ host: address, port: 443, servername: domain, timeout: 8000 }, () => {
      const c = s.getPeerCertificate();
      const proto = s.getProtocol();
      s.end();
@@ -257,8 +274,10 @@ export default {
   if (sub === "ports") {
    const host = hostFromTarget(args[1]);
    if (!host) return message.reply("Usage: !sec ports <localhost|authorized-host>");
-   if (!isAllowedTarget(host, { allowLoopback: true })) return message.reply("Add this host to SEC_ALLOWED_TARGETS, or use localhost, before scanning ports.");
-   const results = await Promise.all(COMMON_PORTS.map(p => checkPort(host, p)));
+   let address;
+   try { address = await resolveScanAddress(host, { allowLoopback: true }); }
+   catch (error) { return message.reply(error.message); }
+   const results = await Promise.all(COMMON_PORTS.map(p => checkPort(address, p)));
    const open = results.filter(Boolean);
    return message.reply(panel(`🛡️ Port Scan · ${host}`, [
     `Scanned ${COMMON_PORTS.length} common TCP ports`,
