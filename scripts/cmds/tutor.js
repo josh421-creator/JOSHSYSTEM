@@ -23,7 +23,10 @@ function parseLesson(raw) {
 function safeSvg(value) {
     const svg = String(value || "").trim();
     if (!svg || svg.length > MAX_SVG || !/^<svg\b[\s\S]*<\/svg>$/i.test(svg)) return null;
-    if (/<!DOCTYPE|<!ENTITY|<\?|<script\b|<foreignObject\b|\bon[a-z]+\s*=|\bhref\s*=|javascript:|url\s*\(/i.test(svg)) return null;
+    if (/<!DOCTYPE|<!ENTITY|<\?|<script\b|<foreignObject\b|\bon[a-z]+\s*=|\bhref\s*=|javascript:/i.test(svg)) return null;
+    for (const match of svg.matchAll(/\burl\s*\(([^)]*)\)/gi)) {
+        if (!/^\s*["']?#[-\w:.]+["']?\s*$/.test(match[1])) return null;
+    }
     const tags = [...svg.matchAll(/<\/?([a-z][\w:-]*)\b/gi)].map(match => match[1]);
     if (tags.some(tag => !ALLOWED_TAGS.has(tag))) return null;
     return svg;
