@@ -31,6 +31,7 @@ import { handleDatabase } from "../../handler/handleDatabase.js";
 import { buildVoiceNote, hasFfmpeg } from "../../utils/tts.js";
 import { OWNER, PRIVATE_BIO, PUBLIC_BIO, ownerAge, isOwnerBirthday } from "../../utils/profile.js";
 import { lookupPhone, lookupIp, inspectSite, reverseImageSearch } from "../../utils/osint.js";
+import { generateGroqImage } from "../../utils/groq-image.js";
 
 console.log("[chat] v6 loaded (Near AGI: Jarvis, server terminal, automations, memory, away mode)");
 
@@ -472,13 +473,13 @@ async function sendSingleFile(ctx, { filename, content }) {
 async function sendImage(ctx, { prompt }) {
     const text = String(prompt || "").trim().slice(0, 600);
     if (!text) return "No image description given.";
-    const { data } = await axios.get(
-        `https://image.pollinations.ai/prompt/${encodeURIComponent(text)}?width=1024&height=1024&seed=${Math.floor(Math.random() * 1e6)}&nologo=true`,
-        { responseType: "arraybuffer", timeout: 70000, headers: { "User-Agent": "JoshSystem/2.0" } });
-    const buffer = Buffer.from(data);
-    if (buffer.length < 5000) throw new Error("The image service returned an invalid image");
-    await sendContent(ctx.sock, ctx.threadID, { image: buffer, mimetype: "image/jpeg", caption: "🎨 " + text.slice(0, 200) }, ctx.event);
-    return "The image was sent.";
+    const { buffer } = await generateGroqImage(text);
+    await sendContent(ctx.sock, ctx.threadID, {
+        image: buffer,
+        mimetype: "image/png",
+        caption: "🎨 Groq illustration · " + text.slice(0, 180)
+    }, ctx.event);
+    return "A Groq-generated illustration was rendered locally and sent.";
 }
 
 function listCommands(ctx, owner) {

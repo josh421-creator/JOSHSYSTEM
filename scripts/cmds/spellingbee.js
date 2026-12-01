@@ -1,5 +1,6 @@
 import { panel } from "../../utils/menu.js";
-import axios from "axios";
+import { buildVoiceNote } from "../../utils/tts.js";
+import { groqKey } from "../../utils/ai.js";
 
 const words = [
     "accommodation",
@@ -38,21 +39,16 @@ export default {
 
     async onRun({ sock, event, threadID, message, getUserData, saveTable }) {
         const randomWord = words[Math.floor(Math.random() * words.length)];
-        const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(
-            randomWord
-        )}&tl=en&client=tw-ob`;
+        if (!groqKey()) return message.reply("Spelling audio needs GROQ_API_KEY.");
+        let audio;
+        try {
+            audio = await buildVoiceNote(randomWord);
+        } catch (error) {
+            return message.reply("Groq voice generation is unavailable right now. Check GROQ_API_KEY and try again.");
+        }
 
         await message.react("🐝", event);
-
-        const sentAudio = await sock.sendMessage(
-            threadID,
-            {
-                audio: { url: ttsUrl },
-                mimetype: "audio/mpeg",
-                ptt: true
-            },
-            { quoted: event }
-        );
+        const sentAudio = await sock.sendMessage(threadID, audio, { quoted: event });
 
         const promptMsg = await sock.sendMessage(
             threadID,

@@ -6,7 +6,7 @@
 
 - **Group management:** moderation, warnings, member controls, polls and group information. Group admins can opt into transparent deleted-message recovery with `!antidelete on`; `!restoredeleted` re-sends up to the latest 10 cached deletions.
 - **Games and learning:** chess, checkers, Minesweeper, spelling challenges, subject quizzes, C++ practice and a Groq-powered beginner tutor with SVG diagrams (`!tutor`).
-- **Media and creativity:** stickers, profile images, lyrics, logo effects and supported media downloads.
+- **Media and creativity:** stickers, Groq-generated SVG illustrations rendered locally, lyrics, logo effects and supported media downloads.
 - **Virtual economy:** balances, daily rewards, jobs, transfers, inventories, a shop, auctions and rankings.
 - **Near AGI (`!chat`):** Groq-powered AI assistant with bounded, cancellable background goals (`!chat goal`, `!chat goals`, `!chat cancel <ID>`), multi-step planning, persistent memory, Troy voice-note explanations (`!say` / chat), web & deep research (`!research`), code/project zip builder, server terminal & file tools, and n8n-style automations (`!n8n`, `POST /webhook/:id`).
 - **Security & Diagnostics (`!sec`):** Authorized HTTP header audit, DNS/TLS inspection, port checks, hashing, and the 2026 Ethical Hacking Roadmap.
@@ -19,7 +19,7 @@ Group deleted-message recovery is off by default and requires a group admin to e
 
 ## Cost and data sharing
 
-Groq is the only hosted AI inference provider in the bot. Groq may offer free usage, but its quotas and limits can change; you need your own key, and this project cannot promise unlimited or permanently free inference. Optional Google Search and Serper keys are not required for the fallback research flow. Phone lookup now uses local prefix estimates and does not call a paid validation API. Other features may contact their named services: `!run` sends code to Wandbox, `!imgbb` uploads media to ImgBB when configured, translation uses Google Translate, and IP lookup uses ip-api.com. Review each provider’s current terms before use, and do not send private code or personal information to public services.
+Groq is the only hosted AI inference provider in the bot, including quiz generation, translation, voice pronunciation and illustration prompts. Groq may offer free usage, but its quotas and limits can change; you need your own key, and this project cannot promise unlimited or permanently free inference. Optional Google Search and Serper keys are not required for the fallback research flow. Phone lookup now uses local prefix estimates and does not call a paid validation API. Generated illustrations use Groq text generation to produce SVG, then render locally with the open-source Sharp library. Other non-AI features may contact their named services: `!run` sends code to Wandbox, `!imgbb` uploads media to ImgBB when configured, translation uses Google Translate, and IP lookup uses ip-api.com. Review each provider’s current terms before use, and do not send private code or personal information to public services.
 
 ## Quiet command handling
 

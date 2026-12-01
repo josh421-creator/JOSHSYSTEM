@@ -6,7 +6,6 @@
 //   !tr hello how are you                              -> English (no language given)
 //   Also works when you reply to a photo (reads the text in it),
 //   a document (PDF/Word/text) or a voice note.
-import axios from "axios";
 import { askText, describeImage, downloadMedia, extractText, findMedia, groqKey, quotedTextOf, toImageUrl, transcribe } from "../../utils/ai.js";
 
 console.log("[translate] v3 loaded (Groq)");
@@ -80,17 +79,6 @@ async function groqTranslate(text, lang) {
     });
 }
 
-// Free fallback if Groq is unavailable (only for languages we know a code for)
-async function googleFallback(text, lang) {
-    const code = NAME_TO_CODE.get(lang.toLowerCase()) || NAME_TO_CODE.get(lang.toLowerCase().replace(/\s*\(.*\)/, ""));
-    if (!code) throw new Error("no fallback for that language");
-    const { data } = await axios.get("https://translate.googleapis.com/translate_a/single", {
-        params: { client: "gtx", sl: "auto", tl: code === "zh-tw" ? "zh-TW" : code, dt: "t", q: text.slice(0, 4500) },
-        timeout: 12000
-    });
-    return data[0].filter(i => i && i[0]).map(i => i[0]).join("");
-}
-
 function chunkText(text) {
     const parts = [];
     let rest = text;
@@ -111,8 +99,8 @@ async function translateAll(text, lang) {
         try {
             out.push(await groqTranslate(part, lang));
         } catch (error) {
-            console.error("[translate] Groq failed, trying fallback:", error.message);
-            out.push(await googleFallback(part, lang));
+            console.error("[translate] Groq failed:", error.message);
+            throw new Error("Groq translation is unavailable. Check GROQ_API_KEY or try again later.");
         }
     }
     return out.join("\n");
