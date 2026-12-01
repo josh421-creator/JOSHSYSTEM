@@ -92,7 +92,7 @@ export default {
                 result.program_error && `Runtime error:\n${clip(result.program_error)}`,
                 result.program_output && `Program output:\n${clip(result.program_output)}`
             ].filter(Boolean);
-            const output = sections.join("\n\n") || "Finished with no output.";
+            const output = (sections.join("\n\n") || "Finished with no output.").slice(0, MAX_OUTPUT);
             const status = result.status ? ` · status ${String(result.status).slice(0, 40)}` : "";
             await sock.sendMessage(chatId, {
                 text: panel("Code / Execution result", [
