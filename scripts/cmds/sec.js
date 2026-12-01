@@ -2,8 +2,8 @@ import dns from "node:dns/promises";
 import net from "node:net";
 import tls from "node:tls";
 import crypto from "node:crypto";
-import axios from "axios";
 import { panel } from "../../utils/menu.js";
+import { safePublicRequest } from "../../utils/safe-http.js";
 import { lookupPhone, lookupIp, inspectSite } from "../../utils/osint.js";
 
 const ROADMAP = [
@@ -26,6 +26,30 @@ const ROADMAP = [
 ];
 
 const COMMON_PORTS = [21, 22, 23, 25, 53, 80, 110, 143, 443, 445, 3306, 3389, 5432, 6379, 7030, 8080, 8443];
+const LOOPBACK_TARGETS = new Set(["localhost", "127.0.0.1", "::1"]);
+
+function hostFromTarget(value) {
+ const raw = String(value || "").trim();
+ if (!raw) return "";
+ try {
+  const parsed = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+  return parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase().replace(/\.$/, "");
+ } catch {
+  return "";
+ }
+}
+
+function isAllowedTarget(value, { allowLoopback = false } = {}) {
+ const host = hostFromTarget(value);
+ if (!host) return false;
+ if (allowLoopback && LOOPBACK_TARGETS.has(host)) return true;
+ const configured = String(process.env.SEC_ALLOWED_TARGETS || "")
+  .split(",").map(hostFromTarget).filter(Boolean);
+ return configured.some(allowed =>
+  host === allowed ||
+  (!net.isIP(host) && !net.isIP(allowed) && host.endsWith(`.${allowed}`))
+ );
+}
 
 function checkPort(host, port, timeout = 1200) {
  return new Promise(resolve => {
@@ -56,6 +80,7 @@ export default {
   if (!sub || sub === "help") {
    return message.reply(panel("🛡️ Security & Ethical Hacking", [
     "AUTHORIZED SYSTEMS & LABS ONLY",
+    "Set SEC_ALLOWED_TARGETS for domains/IPs you own or have permission to audit.",
     "",
     "!sec roadmap [1-16]       2026 Ethical Hacking Roadmap",
     "!sec headers <url>        Audit HTTP security headers",
@@ -85,8 +110,12 @@ export default {
   if (sub === "headers") {
    const target = args[1];
    if (!target) return message.reply("Usage: !sec headers https://example.com");
-   const url = /^https?:\/\//i.test(target) ? target : `https://${target}`;
-   const res = await axios.get(url, { timeout: 10000, validateStatus: () => true, maxRedirects: 3 });
+   let url;
+   try { url = new URL(/^https?:\/\//i.test(target) ? target : `https://${target}`); }
+   catch { return message.reply("That URL is invalid."); }
+   if (!/^https?:$/.test(url.protocol) || url.username || url.password) return message.reply("Use a public HTTP or HTTPS URL without embedded credentials.");
+   if (!isAllowedTarget(url.hostname)) return message.reply("Add this host to SEC_ALLOWED_TARGETS before running an active audit.");
+   const res = await safePublicRequest(url.toString(), { timeout: 10000, validateStatus: () => true, maxContentLength: 256 * 1024 });
    const h = res.headers;
    const checks = [
     ["Strict-Transport-Security", h["strict-transport-security"]],
@@ -122,8 +151,9 @@ export default {
   }
 
   if (sub === "ssl" || sub === "tls") {
-   const domain = String(args[1] || "").replace(/^https?:\/\//i, "").split("/")[0];
+   const domain = hostFromTarget(args[1]);
    if (!domain) return message.reply("Usage: !sec ssl example.com");
+   if (!isAllowedTarget(domain)) return message.reply("Add this host to SEC_ALLOWED_TARGETS before running an active audit.");
    const cert = await new Promise((resolve, reject) => {
     const s = tls.connect(443, domain, { servername: domain, timeout: 8000 }, () => {
      const c = s.getPeerCertificate();
@@ -143,8 +173,9 @@ export default {
   }
 
   if (sub === "ports") {
-   const host = String(args[1] || "").replace(/^https?:\/\//i, "").split("/")[0];
-   if (!host) return message.reply("Usage: !sec ports <localhost|lab-ip>");
+   const host = hostFromTarget(args[1]);
+   if (!host) return message.reply("Usage: !sec ports <localhost|authorized-host>");
+   if (!isAllowedTarget(host, { allowLoopback: true })) return message.reply("Add this host to SEC_ALLOWED_TARGETS, or use localhost, before scanning ports.");
    const results = await Promise.all(COMMON_PORTS.map(p => checkPort(host, p)));
    const open = results.filter(Boolean);
    return message.reply(panel(`🛡️ Port Scan · ${host}`, [
