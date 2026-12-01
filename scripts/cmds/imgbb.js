@@ -1,96 +1,79 @@
-import fs from "fs";
-import path from "path";
-import utils from "../../utils/utils.js";
 import { downloadMediaMessage } from "@whiskeysockets/baileys";
-import os from "os";
-import axios from "axios";
+import { safePublicRequest } from "../../utils/safe-http.js";
+
+const MAX_MEDIA_BYTES = 8 * 1024 * 1024;
+const advertisedSize = node => Number(node?.fileLength?.toString?.() ?? node?.fileLength ?? 0);
+
+async function fetchPublicMedia(url) {
+    const response = await safePublicRequest(url, {
+        responseType: "arraybuffer",
+        timeout: 15000,
+        maxContentLength: MAX_MEDIA_BYTES,
+        validateStatus: () => true
+    });
+    if (response.status < 200 || response.status >= 300) throw new Error(`Media server returned HTTP ${response.status}.`);
+    const mime = String(response.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+    if (!mime.startsWith("image/") && !mime.startsWith("video/")) throw new Error("That URL did not return an image or video.");
+    const buffer = Buffer.from(response.data);
+    if (!buffer.length || buffer.length > MAX_MEDIA_BYTES) throw new Error("Media must be between 1 byte and 8 MiB.");
+    return { buffer, mime, type: mime.startsWith("video/") ? "video" : "image" };
+}
 
 export default {
     config: {
-        name: "imgbb",
+        name: "sharemedia",
         cooldown: 10,
-        aliase: ["img", "imgbb"],
-        description: "Upload an image to imgbb and get a link (supports image URL or replied media).",
+        aliases: ["img", "imgbb"],
+        description: "Send an image or video into this chat without using an image-hosting API.",
         category: "media",
-        usage: "!imgbb <image url>  |  reply to an image, video, or sticker"
+        usage: "!sharemedia <public image/video URL> | reply to an image/video/sticker"
     },
 
     async onRun({ sock, event, args }) {
         const chatId = event.key.remoteJid;
         const quoted = event.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-        let buffer = null;
-        let ext = "jpg";
-        let sourceUrl = null;
+        let media;
 
         try {
-            const maybeUrl = args[0]?.trim();
-            const isUrl = typeof maybeUrl === "string" && /^https?:\/\/\S+/i.test(maybeUrl);
-
-            if (isUrl) {
-                const res = await axios.get(maybeUrl, { responseType: "arraybuffer", timeout: 15000 });
-                buffer = Buffer.from(res.data);
-                const ct = res.headers["content-type"] || "";
-                if (ct.includes("png")) ext = "png";
-                else if (ct.includes("webp")) ext = "webp";
-                else if (ct.includes("gif")) ext = "gif";
-                else if (ct.includes("mp4") || ct.includes("video")) ext = "mp4";
-                else ext = "jpg";
-                sourceUrl = maybeUrl;
-            } else if (quoted && (quoted.imageMessage || quoted.videoMessage || quoted.stickerMessage)) {
-                if (quoted.imageMessage) {
-                    buffer = await downloadMediaMessage({ message: { imageMessage: quoted.imageMessage } }, "buffer");
-                    ext = "jpg";
-                } else if (quoted.videoMessage) {
-                    buffer = await downloadMediaMessage({ message: { videoMessage: quoted.videoMessage } }, "buffer");
-                    ext = "mp4";
-                } else if (quoted.stickerMessage) {
-                    buffer = await downloadMediaMessage({ message: { stickerMessage: quoted.stickerMessage } }, "buffer");
-                    ext = quoted.stickerMessage.isAnimated ? "gif" : "webp";
-                }
+            const url = args[0]?.trim();
+            if (/^https?:\/\/\S+$/i.test(url || "")) {
+                media = await fetchPublicMedia(url);
             } else {
-                return await sock.sendMessage(chatId, { text: "Reply to an image/video/sticker or provide a direct image URL." }, { quoted: event });
-            }
-
-            const tmpFileName = `imgbb_upload_${Date.now()}.${ext}`;
-            const tmpFilePath = path.join(os.tmpdir(), tmpFileName);
-            fs.writeFileSync(tmpFilePath, buffer);
-
-            const result = await utils.uploadToImgbb(tmpFilePath);
-
-            try { fs.unlinkSync(tmpFilePath); } catch {}
-
-            if (!result || !result.url) {
-                return await sock.sendMessage(chatId, { text: "Upload failed. Please try again later." }, { quoted: event });
-            }
-
-            const imageUrl = sourceUrl || result.url;
-            const title = "Image uploaded to ImgBB";
-            const body = "Click to view or download the image";
-            const caption = [
-                "✨ Image uploaded successfully!",
-                `🔗 Link: ${result.url}`,
-                `🖼️ Preview below — tap to open.`,
-            ].join("\n");
-
-            await sock.sendMessage(chatId, {
-                image: { url: imageUrl },
-                caption,
-            }, {
-                quoted: event,
-                contextInfo: {
-                    externalAdReply: {
-                        showAdAttribution: true,
-                        mediaType: 2,
-                        title,
-                        body,
-                        sourceUrl: result.url,
-                        thumbnailUrl: imageUrl
-                    }
+                const node = quoted?.imageMessage || quoted?.videoMessage || quoted?.stickerMessage;
+                if (!node) {
+                    return sock.sendMessage(chatId, {
+                        text: "Use !sharemedia with a public image/video URL, or reply to an image, video, or sticker."
+                    }, { quoted: event });
                 }
-            });
+                const size = advertisedSize(node);
+                if (size > MAX_MEDIA_BYTES) throw new Error("Media over 8 MiB is not supported.");
+                const message = { message: { imageMessage: quoted.imageMessage || undefined, videoMessage: quoted.videoMessage || undefined, stickerMessage: quoted.stickerMessage || undefined } };
+                const buffer = Buffer.from(await downloadMediaMessage(message, "buffer"));
+                if (!buffer.length || buffer.length > MAX_MEDIA_BYTES) throw new Error("Media must be between 1 byte and 8 MiB.");
+                media = {
+                    buffer,
+                    mime: node.mimetype || (quoted.videoMessage ? "video/mp4" : quoted.stickerMessage ? "image/webp" : "image/jpeg"),
+                    type: quoted.videoMessage ? "video" : quoted.stickerMessage ? "sticker" : "image"
+                };
+            }
+
+            if (media.type === "sticker") {
+                await sock.sendMessage(chatId, { sticker: media.buffer }, { quoted: event });
+            } else {
+                const key = media.type === "video" ? "video" : "image";
+                await sock.sendMessage(chatId, {
+                    [key]: media.buffer,
+                    mimetype: media.mime,
+                    caption: "Sent directly in this chat; no third-party hosting service was used."
+                }, { quoted: event });
+            }
         } catch (error) {
-            console.error("[imgbb] error:", error.message);
-            try { await sock.sendMessage(chatId, { text: "❌ Upload failed. Please try again later." }, { quoted: event }); } catch {}
+            console.error("[sharemedia] error:", error.message);
+            try {
+                await sock.sendMessage(chatId, {
+                    text: `❌ Could not send that media: ${String(error.message).slice(0, 180)}`
+                }, { quoted: event });
+            } catch {}
         }
     }
 };
