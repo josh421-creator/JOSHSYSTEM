@@ -611,7 +611,7 @@ async function searchCodeTool(ctx, { pattern, dir }) {
             if (entry.isDirectory()) {
                 await walk(full);
                 if (scannedDirectories >= 500) limited = true;
-            } else if (entry.isFile() && /\\.(js|mjs|ts|json|md|yml|yaml|py|sh|html|css)$/i.test(entry.name)) {
+            } else if (entry.isFile() && /\.(js|mjs|ts|json|md|yml|yaml|py|sh|html|css)$/i.test(entry.name)) {
                 if (scannedFiles >= 250) { limited = true; break; }
                 try {
                     const stat = await fs.stat(full);
@@ -620,8 +620,8 @@ async function searchCodeTool(ctx, { pattern, dir }) {
                     scannedFiles++;
                     scannedBytes += stat.size;
                     const content = await fs.readFile(full, "utf8");
-                    const fileLines = content.split(/\\r?\\n/);
-                    const rel = path.relative(projectRoot, full).replace(/\\\\/g, "/");
+                    const fileLines = content.split(/\r?\n/);
+                    const rel = path.relative(projectRoot, full).replace(/\\/g, "/");
                     for (let i = 0; i < fileLines.length && hits.length < 60; i++) {
                         if (fileLines[i].slice(0, 4000).toLowerCase().includes(query.toLowerCase())) {
                             hits.push(rel + ":" + (i + 1) + ": " + fileLines[i].trim().slice(0, 120));
@@ -633,8 +633,8 @@ async function searchCodeTool(ctx, { pattern, dir }) {
         }
     }
     await walk(root);
-    const result = redactSecrets(hits.join("\\n")) || "No matches for \"" + query + "\"."; 
-    return result + (limited ? "\\n[Search limits reached; narrow the directory or search text.]" : "");
+    const result = redactSecrets(hits.join("\n")) || "No matches for \"" + query + "\"."; 
+    return result + (limited ? "\n[Search limits reached; narrow the directory or search text.]" : "");
 }
 
 async function listServerFilesTool(ctx, { dir, depth = 2 }) {
@@ -661,13 +661,13 @@ async function listServerFilesTool(ctx, { dir, depth = 2 }) {
         for (const entry of entries) {
             if (out.length >= 120) { limited = true; break; }
             const full = path.join(directoryPath, entry.name);
-            const rel = path.relative(projectRoot, full).replace(/\\\\/g, "/");
+            const rel = path.relative(projectRoot, full).replace(/\\/g, "/");
             out.push(entry.isSymbolicLink() ? rel + " (link skipped)" : (entry.isDirectory() ? rel + "/" : rel));
             if (entry.isDirectory() && !entry.isSymbolicLink() && level < maxDepth) await walk(full, level + 1);
         }
     }
     await walk(root, 1);
-    return (out.join("\\n") || "(empty)") + (limited ? "\\n[Listing limited; use a narrower directory.]" : "");
+    return (out.join("\n") || "(empty)") + (limited ? "\n[Listing limited; use a narrower directory.]" : "");
 }
 
 async function readServerFileTool(ctx, { filepath, start_line, end_line }) {
@@ -684,17 +684,17 @@ async function readServerFileTool(ctx, { filepath, start_line, end_line }) {
             names.push(entry.name + (entry.isDirectory() ? "/" : entry.isSymbolicLink() ? " (link skipped)" : ""));
             if (names.length >= 100) break;
         }
-        return "Directory listing for " + rel + ":\\n" + names.join("\\n");
+        return "Directory listing for " + rel + ":\n" + names.join("\n");
     }
     if (!stat.isFile()) return "Only regular files can be read."; 
     if (stat.size > MAX_SERVER_FILE_BYTES) return "File is above the 256 KB chat read limit."; 
-    const fileLines = (await fs.readFile(resolved, "utf8")).split(/\\r?\\n/);
+    const fileLines = (await fs.readFile(resolved, "utf8")).split(/\r?\n/);
     const startLine = Math.max(1, Math.floor(Number(start_line) || 1));
     const requestedEnd = Number(end_line);
     const endLine = Number.isFinite(requestedEnd) && requestedEnd >= startLine
         ? Math.min(fileLines.length, Math.floor(requestedEnd))
         : Math.min(fileLines.length, startLine + 149);
-    return redactSecrets(fileLines.slice(startLine - 1, endLine).map((line, index) => (startLine + index) + ": " + line).join("\\n")).slice(0, 4500);
+    return redactSecrets(fileLines.slice(startLine - 1, endLine).map((line, index) => (startLine + index) + ": " + line).join("\n")).slice(0, 4500);
 }
 
 async function editServerFileTool(ctx, { filepath, target, replacement }) {
