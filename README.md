@@ -15,6 +15,10 @@
 
 AI features use Groq and require your own `GROQ_API_KEY` in `.env`; the repository does not contain shared API keys. `!run` submits code to Wandbox’s public compiler service, so do not send private source code, passwords or API keys. Service availability and supported languages depend on the provider.
 
+## Cost and data sharing
+
+Groq is the only hosted AI inference provider in the bot. Groq may offer free usage, but its quotas and limits can change; you need your own key, and this project cannot promise unlimited or permanently free inference. Optional Google Search and Serper keys are not required for the fallback research flow. Phone lookup now uses local prefix estimates and does not call a paid validation API. Other features may contact their named services: `!run` sends code to Wandbox, `!imgbb` uploads media to ImgBB when configured, translation uses Google Translate, and IP lookup uses ip-api.com. Review each provider’s current terms before use, and do not send private code or personal information to public services.
+
 ## Quiet command handling
 
 Commands use the **!** prefix. Ordinary messages, unknown commands and unauthorized requests receive no bot reply. Chats stay disabled until an authorized operator enables them. The bot displays only the commands the current user is allowed to access.
