@@ -920,7 +920,7 @@ async function launchBackgroundGoal({ context, event, message, owner, task, reco
 
     const goalId = record?.id || (Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6));
     const stepOffset = record ? Math.max(0, Math.min(15, Number(record.step) || 0)) : 0;
-    const maxSteps = Math.max(1, 16 - stepOffset);
+    const maxSteps = record ? Math.max(2, 17 - stepOffset) : 16;
     const threadID = context.threadID;
     const job = {
         id: goalId,
