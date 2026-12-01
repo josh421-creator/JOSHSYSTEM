@@ -16,6 +16,9 @@ export default {
  async onRun({ message, args, sock, event }) {
   const type = (args[0] || "data").toLowerCase();
   const jid = event.key.remoteJid;
+  if (jid.endsWith("@g.us")) {
+   return message.reply("For privacy, run backups in a private chat. Backups can contain saved conversations, account data, and API secrets.");
+  }
   const cwd = process.cwd();
   const zip = new AdmZip();
   const rows = [];
