@@ -22,19 +22,11 @@ const handleDatabase = async ({ threadID, senderID, sock, event }) => {
     await updateUserData(userData);
 
     if (threadID.endsWith("@g.us")) {
-      const groupDataArray = await db.getTable("groupData");
-      let groupData = groupDataArray.find((group) => group.id === threadID);
+      const groupData = await db.getGroupData(threadID);
 
-      if (!groupData) {
+      if (!groupData.name) {
         const groupInfo = await sock.groupMetadata(threadID);
-        const groupName = groupInfo ? groupInfo.subject : "Unknown Group";
-
-        groupData = {
-          id: threadID,
-          name: groupName,
-          banned: 0,
-          msgCount: 0
-        };
+        groupData.name = groupInfo?.subject || "Unknown Group";
       }
 
       groupData.msgCount = (groupData.msgCount || 0) + 1;
