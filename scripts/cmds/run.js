@@ -144,8 +144,37 @@ export default {
                     text: panel("Code / Available languages", [
                         ...languages,
                         "",
-                        "Use !run <language> [--stdin input --] [code or reply]."
+                        "Use !run <language or compiler> [--stdin input --] [code or reply].",
+                        "Use !run compilers [filter] to view exact compiler names."
                     ], "Josh System · Wandbox")
+                }, { quoted: event });
+            } catch {
+                return sock.sendMessage(chatId, { text: "The public compiler list is unavailable right now." }, { quoted: event });
+            }
+        }
+
+        if (String(language || "").toLowerCase() === "compilers") {
+            try {
+                const filter = args.slice(1).join(" ").trim().toLowerCase().slice(0, 80);
+                const compilers = (await getCompilers())
+                    .filter(item => !filter ||
+                        item.name.toLowerCase().includes(filter) ||
+                        item.language.toLowerCase().includes(filter))
+                    .sort((a, b) => a.language.localeCompare(b.language) || a.name.localeCompare(b.name));
+                if (!compilers.length) {
+                    return sock.sendMessage(chatId, {
+                        text: "No hosted compiler matches that filter. Try !run compilers or !run compilers <language>."
+                    }, { quoted: event });
+                }
+                const shown = compilers.slice(0, 18).map(item =>
+                    (item.language.slice(0, 60) + " · " + item.name.slice(0, 100))
+                );
+                if (compilers.length > shown.length) {
+                    shown.push("", "Showing 18 of " + compilers.length + ". Filter with !run compilers <language or compiler name>.");
+                }
+                shown.push("", "Run with !run <compiler name> <code>.");
+                return sock.sendMessage(chatId, {
+                    text: panel("Code / Hosted compilers", shown, "Josh System · Wandbox")
                 }, { quoted: event });
             } catch {
                 return sock.sendMessage(chatId, { text: "The public compiler list is unavailable right now." }, { quoted: event });
