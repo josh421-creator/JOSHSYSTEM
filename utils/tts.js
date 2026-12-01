@@ -1,4 +1,4 @@
-// Josh System - text-to-speech voice notes (Groq Orpheus). Used by !say and by the AI chat.
+// Josh System - Troy voice notes (Groq Orpheus). Used by !say and by the AI chat.
 import axios from "axios";
 import fs from "fs-extra";
 import path from "node:path";
@@ -6,8 +6,7 @@ import { spawnSync } from "node:child_process";
 import { listModels, groqKey, withGroqSlot } from "./ai.js";
 
 const GROQ_BASE = "https://api.groq.com/openai/v1";
-export const VOICES = ["autumn", "diana", "hannah", "austin", "daniel", "troy"];
-export const DEFAULT_VOICE = String(process.env.GROQ_TTS_VOICE || "troy").replace(/-playai$/i, "").toLowerCase();
+export const VOICE = "troy";
 export const MAX_CHARS = 900;
 
 let ffmpegOk;
@@ -48,18 +47,17 @@ function mergeWav(buffers) {
     return Buffer.concat([header, body]);
 }
 
-// Returns a WhatsApp message content object ready for sock.sendMessage
-export async function buildVoiceNote(text, { voice } = {}) {
+// Returns a WhatsApp message content object using Troy's voice.
+export async function buildVoiceNote(text) {
     const spoken = String(text || "").trim().slice(0, MAX_CHARS);
     if (!spoken) throw new Error("Nothing to say.");
-    const chosen = VOICES.includes(String(voice || "").toLowerCase()) ? String(voice).toLowerCase() : DEFAULT_VOICE;
     const model = await ttsModel();
 
     const wavs = [];
     for (const piece of splitForTts(spoken)) {
         try {
             const { data } = await withGroqSlot(() => axios.post(`${GROQ_BASE}/audio/speech`,
-                { model, input: piece, voice: chosen, response_format: "wav" },
+                { model, input: piece, voice: VOICE, response_format: "wav" },
                 { headers: { Authorization: `Bearer ${groqKey()}`, "Content-Type": "application/json" }, responseType: "arraybuffer", timeout: 60000 }));
             wavs.push(Buffer.from(data));
         } catch (error) {
