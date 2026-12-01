@@ -187,7 +187,7 @@ export default {
     "!sec ssl <domain>         TLS certificate audit",
     "!sec ports <host>         Scan common TCP ports (own/lab host)",
     "!sec phone <number>       Phone E.164 / country / carrier lookup",
-    "!sec ip <ip|domain>       Open-source approximate IP region lookup; not device tracking",
+    "!sec ip <ip|domain>       Free approximate IP region lookup; not device tracking",
     "!sec inspect <url>        Inspect website tech stack & public APIs",
     "!sec hash <algo> <text>   Compute SHA-256 / SHA-512 / MD5"
    ], "Josh System · Security"));
@@ -327,7 +327,7 @@ export default {
    if (!args[1]) return message.reply("Usage: !sec ip <ip or domain>");
    try {
     const out = await lookupIp(args[1]);
-    return message.reply(panel("🌐 IP Geolocation", out.split("\n"), "Open-source ip-api"));
+    return message.reply(panel("🌐 IP Geolocation", out.split("\n"), "Free HTTPS ipwho.is"));
    } catch (e) { return message.reply(`⚠️ IP lookup failed: ${e.message}`); }
   }
 
