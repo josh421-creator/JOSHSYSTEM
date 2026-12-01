@@ -3,6 +3,7 @@ import { panel } from "../../utils/menu.js";
 
 const API = "https://wandbox.org/api";
 const MAX_CODE = 12000;
+const MAX_INPUT = 4000;
 const MAX_OUTPUT = 3600;
 let compilerCache = { at: 0, data: null };
 
@@ -27,6 +28,8 @@ async function getCompilers() {
 
 function compilerFor(compilers, requested) {
     const language = normalize(requested);
+    const exact = compilers.find(item => normalize(item.name) === language);
+    if (exact) return exact;
     const matches = compilers.filter(item => normalize(item.language) === language);
     if (!matches.length) return null;
     return matches.find(item => /(?:head|latest)$/i.test(item.name || "")) || matches[0];
@@ -39,18 +42,49 @@ export default {
         name: "run",
         cooldown: 8,
         aliases: ["code", "exec", "execute"],
-        description: "Compile and run a short code example with an available language runtime",
+        description: "Compile and run code with a listed language runtime; supports stdin input",
         category: "utility",
-        usage: `${global.client.config.PREFIX}run <language> [code] (or reply to code)`
+        usage: `${global.client.config.PREFIX}run languages | <language> [--stdin input --] [code or reply]`
     },
 
     async onRun({ sock, event, args }) {
         const chatId = event.key.remoteJid;
         const quoted = event.message?.extendedTextMessage?.contextInfo?.quotedMessage;
         const language = args[0]?.trim();
-        const code = quoted
-            ? quoted.conversation || quoted.extendedTextMessage?.text || quoted.imageMessage?.caption || ""
-            : args.slice(1).join(" ");
+        if (["languages", "list", "--languages"].includes(String(language || "").toLowerCase())) {
+            try {
+                const compilers = await getCompilers();
+                const languages = [...new Set(compilers.map(item => String(item.language || "").trim()).filter(Boolean))]
+                    .sort((a, b) => a.localeCompare(b));
+                return sock.sendMessage(chatId, {
+                    text: panel("Code / Available languages", [
+                        ...languages,
+                        "",
+                        "Use !run <language> [--stdin input --] [code or reply]."
+                    ], "Josh System · Wandbox")
+                }, { quoted: event });
+            } catch {
+                return message.reply("The public compiler list is unavailable right now.");
+            }
+        }
+
+        const tokens = args.slice(1);
+        const separator = tokens.indexOf("--");
+        let stdin = "";
+        let code = "";
+        if (separator >= 0) {
+            const before = tokens.slice(0, separator);
+            if (before.length && before[0] !== "--stdin") {
+                return message.reply("Use !run <language> --stdin <input> -- <code>.");
+            }
+            if (before[0] === "--stdin") stdin = before.slice(1).join(" ");
+            code = tokens.slice(separator + 1).join(" ");
+        } else {
+            code = tokens.join(" ");
+        }
+        if (!code.trim() && quoted) {
+            code = quoted.conversation || quoted.extendedTextMessage?.text || quoted.imageMessage?.caption || "";
+        }
 
         if (!language || !code.trim()) {
             return sock.sendMessage(chatId, {
@@ -66,6 +100,9 @@ export default {
         if (code.length > MAX_CODE) {
             return sock.sendMessage(chatId, { text: `Code is limited to ${MAX_CODE.toLocaleString()} characters per run.` }, { quoted: event });
         }
+        if (stdin.length > MAX_INPUT) {
+            return sock.sendMessage(chatId, { text: `Input is limited to ${MAX_INPUT.toLocaleString()} characters per run.` }, { quoted: event });
+        }
 
         try {
             await sock.sendMessage(chatId, { react: { text: "⏳", key: event.key } });
@@ -76,13 +113,13 @@ export default {
             const response = await axios.post(`${API}/compile.json`, {
                 compiler: compiler.name,
                 code,
-                stdin: "",
+                stdin,
                 options: ""
             }, {
                 headers: { "Content-Type": "application/json", Accept: "application/json" },
                 timeout: 20000,
                 maxContentLength: 64000,
-                maxBodyLength: MAX_CODE + 2000
+                maxBodyLength: MAX_CODE + MAX_INPUT + 2000
             });
 
             const result = response.data || {};
