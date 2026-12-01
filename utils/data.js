@@ -7,7 +7,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 let db;
-let isCacheLoaded = false;
 
 const dataCache = {
     userData: [],
@@ -41,13 +40,7 @@ export async function initSQLite() {
         await runSQL(sql);
     }
 
-    await loadAllTablesIntoCache();
-    isCacheLoaded = true;
-}
-
-async function loadAllTablesIntoCache() {
-    dataCache.userData = await loadTableFromDB("userData");
-    dataCache.groupData = await loadTableFromDB("groupData");
+    await runSQL("CREATE INDEX IF NOT EXISTS idx_userData_money ON userData(money DESC)");
 }
 
 // The built-in database only accepts null, numbers, text and binary.
@@ -111,6 +104,26 @@ async function loadTableFromDB(tableName) {
 
 export async function getTable(tableName) {
     return await loadTableFromDB(tableName);
+}
+
+// Return only the requested leaderboard rows; the index avoids loading and sorting every user in JS.
+export async function getTopUsersByMoney(limit = 10) {
+    const safeLimit = Math.max(1, Math.min(100, Math.floor(Number(limit) || 10)));
+    return await allSQL(
+        "SELECT id, name, money FROM userData ORDER BY money DESC, id ASC LIMIT ?",
+        [safeLimit]
+    );
+}
+
+// Keep telemetry row counts in SQLite instead of materializing both complete tables in memory.
+export async function getTableCounts() {
+    const rows = await allSQL(
+        "SELECT (SELECT COUNT(*) FROM userData) AS users, (SELECT COUNT(*) FROM groupData) AS groups"
+    );
+    return {
+        users: Number(rows[0]?.users) || 0,
+        groups: Number(rows[0]?.groups) || 0
+    };
 }
 
 export async function getUserData(userId) {
