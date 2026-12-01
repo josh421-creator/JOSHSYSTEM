@@ -1,6 +1,8 @@
 // Josh System - Open-source OSINT, phone/IP lookup, site stack inspector & Google Lens-style visual search.
 import axios from "axios";
-import { safePublicRequest } from "./safe-http.js";
+import dns from "node:dns/promises";
+import net from "node:net";
+import { safePublicRequest, isPublicAddress } from "./safe-http.js";
 import { describeImage, deepResearch } from "./ai.js";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
@@ -65,19 +67,88 @@ export async function lookupPhone(raw) {
     return lines.join("\n");
 }
 
+const IP_LOOKUP_CACHE = new Map();
+const IP_LOOKUP_CACHE_TTL = 60 * 60 * 1000;
+const MAX_IP_LOOKUP_CACHE = 256;
+
+function normalizeIpLookupHost(raw) {
+    const value = String(raw || "").trim().slice(0, 2048);
+    if (!value || /\s/.test(value)) return "";
+    if (net.isIP(value)) return value.toLowerCase();
+    try {
+        const url = new URL(/^https?:\/\//i.test(value) ? value : "https://" + value);
+        if (url.username || url.password) return "";
+        return url.hostname.replace(/^\[|\]$/g, "").toLowerCase().replace(/\.$/, "");
+    } catch {
+        return "";
+    }
+}
+
+function formatIpLookup(requested, data) {
+    const connection = data.connection || {};
+    const fields = [
+        "Requested: " + requested,
+        "Resolved IP: " + (data.ip || "unknown"),
+        "Location: " + [data.city, data.region, data.country].filter(Boolean).join(", "),
+        "Coords: " + [data.latitude, data.longitude].filter(value => value !== undefined && value !== null).join(", "),
+        "Timezone: " + (data.timezone?.id || "unknown"),
+        "ISP: " + (connection.isp || "unknown"),
+        "Org / ASN: " + [connection.org, connection.asn ? "AS" + connection.asn : ""].filter(Boolean).join(" · "),
+        "IP geolocation is approximate; it cannot locate a phone or household."
+    ];
+    return fields.join("\n");
+}
+
 export async function lookupIp(target) {
-    const clean = String(target || "").replace(/^https?:\/\//i, "").split("/")[0].split(":")[0].trim();
-    if (!clean) return "Provide an IP address or domain.";
-    const { data } = await axios.get(`http://ip-api.com/json/${encodeURIComponent(clean)}?fields=status,message,country,regionName,city,zip,lat,lon,timezone,isp,org,as,query`, { timeout: 10000 });
-    if (data?.status !== "success") return `Lookup failed: ${data?.message || "unknown error"}`;
-    return [
-        `Target: ${data.query}`,
-        `Location: ${data.city}, ${data.regionName}, ${data.country}`,
-        `Coords: ${data.lat}, ${data.lon}`,
-        `Timezone: ${data.timezone}`,
-        `ISP: ${data.isp}`,
-        `Org / AS: ${data.org} (${data.as})`
-    ].join("\n");
+    const requested = normalizeIpLookupHost(target);
+    if (!requested) return "Provide a valid public IP address or hostname.";
+    let ip = requested;
+    if (!net.isIP(requested)) {
+        const addresses = await dns.lookup(requested, { all: true, verbatim: true });
+        if (!addresses.length || addresses.some(item => !isPublicAddress(item.address))) {
+            return "That hostname does not resolve only to public IP addresses.";
+        }
+        ip = addresses[0].address;
+    } else if (!isPublicAddress(ip)) {
+        return "Only public IP addresses can be looked up.";
+    }
+
+    const now = Date.now();
+    const cached = IP_LOOKUP_CACHE.get(ip);
+    if (cached && now - cached.at < IP_LOOKUP_CACHE_TTL) {
+        IP_LOOKUP_CACHE.delete(ip);
+        IP_LOOKUP_CACHE.set(ip, cached);
+        return formatIpLookup(requested, cached.data);
+    }
+    if (cached) IP_LOOKUP_CACHE.delete(ip);
+
+    const response = await safePublicRequest("https://ipwho.is/" + ip, {
+        timeout: 10000,
+        maxContentLength: 32 * 1024,
+        headers: { Accept: "application/json" }
+    });
+    const data = response.data || {};
+    if (data.success !== true) return "Lookup failed: " + String(data.message || "provider rejected the query").slice(0, 120);
+
+    const result = {
+        ip: String(data.ip || ip).slice(0, 64),
+        city: String(data.city || "").slice(0, 100),
+        region: String(data.region || "").slice(0, 100),
+        country: String(data.country || "").slice(0, 100),
+        latitude: data.latitude,
+        longitude: data.longitude,
+        timezone: data.timezone && typeof data.timezone === "object" ? { id: String(data.timezone.id || "").slice(0, 80) } : null,
+        connection: data.connection && typeof data.connection === "object" ? {
+            isp: String(data.connection.isp || "").slice(0, 120),
+            org: String(data.connection.org || "").slice(0, 120),
+            asn: String(data.connection.asn || "").slice(0, 32)
+        } : {}
+    };
+    if (IP_LOOKUP_CACHE.size >= MAX_IP_LOOKUP_CACHE) {
+        IP_LOOKUP_CACHE.delete(IP_LOOKUP_CACHE.keys().next().value);
+    }
+    IP_LOOKUP_CACHE.set(ip, { at: now, data: result });
+    return formatIpLookup(requested, result);
 }
 
 export async function inspectSite(rawUrl) {
