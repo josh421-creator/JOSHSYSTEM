@@ -1003,16 +1003,61 @@ async function agent(ctx, userContent, withImage, flags, maxSteps = 12, control 
 /*  One turn                                                            */
 /* ------------------------------------------------------------------ */
 const queues = new Map();
+const readyQueues = [];
+const MAX_CONCURRENT_TURNS = 2;
+const MAX_TOTAL_TURNS = 8;
+const MAX_TURNS_PER_CHAT = 3;
+let activeTurns = 0;
+let totalTurns = 0;
 const activeGoals = new Map();
 const MAX_ACTIVE_GOALS = 2;
 const lastSeen = new Map();
 const lastNotify = new Map();
 
+function scheduleThread(threadID, queue) {
+    if (queue.running || queue.scheduled || !queue.jobs.length) return;
+    queue.scheduled = true;
+    readyQueues.push(threadID);
+}
+
+function drainTurnQueue() {
+    while (activeTurns < MAX_CONCURRENT_TURNS && readyQueues.length) {
+        const threadID = readyQueues.shift();
+        const queue = queues.get(threadID);
+        if (!queue) continue;
+        queue.scheduled = false;
+        if (queue.running || !queue.jobs.length) continue;
+
+        const job = queue.jobs.shift();
+        queue.running = true;
+        activeTurns++;
+        Promise.resolve().then(job.task).then(job.resolve, job.reject).then(() => {
+            queue.running = false;
+            activeTurns--;
+            totalTurns--;
+            if (queue.jobs.length) scheduleThread(threadID, queue);
+            else queues.delete(threadID);
+            drainTurnQueue();
+        });
+    }
+}
+
 function enqueue(threadID, task) {
-    const run = (queues.get(threadID) || Promise.resolve()).catch(() => {}).then(task);
-    queues.set(threadID, run);
-    run.finally(() => { if (queues.get(threadID) === run) queues.delete(threadID); });
-    return run;
+    let queue = queues.get(threadID);
+    if (!queue) {
+        queue = { jobs: [], running: false, scheduled: false };
+        queues.set(threadID, queue);
+    }
+    if (totalTurns >= MAX_TOTAL_TURNS || queue.jobs.length + Number(queue.running) >= MAX_TURNS_PER_CHAT) {
+        if (!queue.running && !queue.jobs.length) queues.delete(threadID);
+        return null;
+    }
+
+    totalTurns++;
+    const promise = new Promise((resolve, reject) => queue.jobs.push({ task, resolve, reject }));
+    scheduleThread(threadID, queue);
+    drainTurnQueue();
+    return promise;
 }
 
 const CONFIRM_RE = /^\s*(confirm|confirmed|yes|yeah|yep|do it|go ahead|run it|go)\W*$/i;
@@ -1301,7 +1346,9 @@ export default {
                 `• Owner: *!chat watch on|off* · *!chat away on|off*`
             );
         }
-        return enqueue(sk, () => handle(context, text));
+        const queued = enqueue(sk, () => handle(context, text));
+        if (!queued) return message.reply("The AI is busy right now. Try again shortly.");
+        return queued;
     },
 
     // Normal (non-!) messages
