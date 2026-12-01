@@ -14,8 +14,6 @@ const GROQ = "https://api.groq.com/openai/v1";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
 export const groqKey = () => process.env.GROQ_API_KEY || "";
-export const cerebrasKey = () => process.env.CEREBRAS_API_KEY || "";
-export const ollamaUrl = () => (process.env.OLLAMA_URL || "").replace(/\/+$/, "");
 const list = (...items) => [...new Set(items.flat().filter(Boolean))];
 
 // Order matters: the first one that works is used.
@@ -72,22 +70,6 @@ const tidy = m =>
     m.role === "assistant"
         ? { role: "assistant", content: m.content ?? "", ...(m.tool_calls?.length ? { tool_calls: m.tool_calls } : {}) }
         : m;
-
-async function completeOpenAICompat({ baseUrl, apiKey, model, messages, tools, maxTokens, temperature, timeout }) {
-    const body = {
-        model,
-        messages: messages.map(tidy),
-        temperature,
-        max_tokens: maxTokens,
-        ...(tools?.length ? { tools, tool_choice: "auto" } : {})
-    };
-    const headers = { "Content-Type": "application/json", ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) };
-    const { data } = await axios.post(`${baseUrl}/chat/completions`, body, { headers, timeout });
-    const choice = data?.choices?.[0];
-    const message = choice?.message;
-    if (!message || (!message.content && !message.tool_calls?.length)) throw new Error(`${model}: empty reply`);
-    return { message, model, finish: choice.finish_reason };
-}
 
 // AI inference is routed through Groq only; provider failures are returned to the caller.
 export async function complete({ messages, tools, kind = "text", maxTokens = 2048, temperature = 0.7, timeout = 60000 }) {
