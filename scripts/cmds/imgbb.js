@@ -13,7 +13,9 @@ async function fetchPublicMedia(url) {
     });
     if (response.status < 200 || response.status >= 300) throw new Error(`Media server returned HTTP ${response.status}.`);
     const mime = String(response.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
-    if (!mime.startsWith("image/") && !mime.startsWith("video/")) throw new Error("That URL did not return an image or video.");
+    const allowedImage = /^image\/(jpeg|png|webp|gif)$/.test(mime);
+    const allowedVideo = mime === "video/mp4";
+    if (!allowedImage && !allowedVideo) throw new Error("Use a JPEG, PNG, WebP, GIF, or MP4 URL.");
     const buffer = Buffer.from(response.data);
     if (!buffer.length || buffer.length > MAX_MEDIA_BYTES) throw new Error("Media must be between 1 byte and 8 MiB.");
     return { buffer, mime, type: mime.startsWith("video/") ? "video" : "image" };
