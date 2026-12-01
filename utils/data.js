@@ -223,8 +223,21 @@ export async function saveTable(tableName, data) {
         ];
     }
 
-    const promises = data.map(item => runSQL(insertSQL, makeParams(item)));
-    await Promise.all(promises);
+    if (!insertSQL || !makeParams) throw new Error(`Unsupported data table: ${tableName}`);
+    if (!Array.isArray(data)) throw new TypeError("saveTable expects an array of rows.");
+    if (!data.length) return;
+
+    const statement = db.prepare(insertSQL);
+    db.exec("BEGIN");
+    try {
+        for (const item of data) {
+            statement.run(...cleanParams(makeParams(item)));
+        }
+        db.exec("COMMIT");
+    } catch (error) {
+        try { db.exec("ROLLBACK"); } catch {}
+        throw error;
+    }
 }
 
 export async function setUserBanned(userId, banned = true) {
