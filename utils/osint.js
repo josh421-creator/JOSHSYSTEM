@@ -60,17 +60,6 @@ export async function lookupPhone(raw) {
         `Carrier / Line: ${carrier}`
     ];
 
-    if (process.env.NUMVERIFY_API_KEY) {
-        try {
-            const { data } = await axios.get("http://apilayer.net/api/validate", {
-                params: { access_key: process.env.NUMVERIFY_API_KEY, number: digits },
-                timeout: 8000
-            });
-            if (data?.valid !== undefined) {
-                lines.push(`Numverify Valid: ${data.valid} | Carrier: ${data.carrier || "N/A"} | Type: ${data.line_type || "N/A"} | Location: ${data.location || "N/A"}`);
-            }
-        } catch {}
-    }
 
     return lines.join("\n");
 }
