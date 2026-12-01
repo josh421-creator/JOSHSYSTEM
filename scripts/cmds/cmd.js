@@ -2,10 +2,7 @@ import { panel } from "../../utils/menu.js";
 import fs from "fs-extra";
 import path, { dirname } from "path";
 import axios from "axios";
-import { PasteClient } from "pastebin-api";
 import { fileURLToPath, pathToFileURL } from "url";
-
-const client = new PasteClient(global.client.config.keys.pastebin || "not-configured");
 
 const cmdsPath = path.join(process.cwd(), "scripts", "cmds");
 
@@ -13,7 +10,7 @@ export default {
     config: {
         name: "cmd",
         description: "Manages commands",
-        usage: "!cmd <install/delete/load/bin/file/unload> <commandname.js> [code]",
+        usage: "!cmd <install/delete/load/file/unload> <commandname.js> [code]",
         category: "owner",
         cooldown: 5,
         role: 3,
@@ -23,7 +20,7 @@ export default {
         try {
             const __dirname = dirname(fileURLToPath(import.meta.url));
             if (args.length < 2) {
-                return message.reply(panel("Module lifecycle", ["ACCESS   OWNER", "", "!cmd load <file.js>", "!cmd unload <file.js>", "!cmd file <file.js>", "!cmd bin <file.js>", "!cmd install <file.js> <code or URL>", "!cmd delete <file.js>"], "Josh System · Module control"));
+                return message.reply(panel("Module lifecycle", ["ACCESS   OWNER", "", "!cmd load <file.js>", "!cmd unload <file.js>", "!cmd file <file.js>", "!cmd install <file.js> <code or URL>", "!cmd delete <file.js>"], "Josh System · Module control"));
             }
             const action = args[0].toLowerCase();
             const commandName = args[1];
@@ -203,41 +200,9 @@ export default {
                     break;
                 case "bin":
                 case "-b":
-                    const binFileName = args[1];
-                    const binFilePath = path.join(cmdsPath, binFileName);
-                    if (!fs.existsSync(binFilePath)) {
-                        await message.reply(
-                            `❌ | The file ${binFileName} does not exist.`
-                        );
-                        return;
-                    }
-                    const binData = fs.readFileSync(binFilePath, "utf-8");
-                    try {
-                        const url = await client.createPaste({
-                            code: binData,
-                            expireDate: "N",
-                            format: "javascript",
-                            name: binFileName,
-                            publicity: 1
-                        });
-                        if (!url) {
-                            await message.reply(
-                                `❌ | Failed to upload the file to pastebin, please check if the API key is working.`
-                            );
-                            return;
-                        }
-                        const id = url.split("/")[3];
-                        const rawPaste = "https://pastebin.com/raw/" + id;
-                        await message.reply(
-                            `✅ | Successfully uploaded ${binFileName} to pastebin!\nUrl: ${rawPaste}`
-                        );
-                    } catch (e) {
-                        console.error("Pastebin error:", e);
-                        return message.reply(
-                            `❌ | Failed to upload to pastebin: ${e.message}`
-                        );
-                    }
-                    break;
+                    return message.reply(
+                        "Public Pastebin uploads have been removed because they require an external service and API key. Use !cmd file <file.js> to read a command locally."
+                    );
                 case "file":
                 case "-f":
                     const fileFileName = args[1];
