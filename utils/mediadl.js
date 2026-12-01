@@ -5,6 +5,7 @@ import fs from "fs-extra";
 import path from "path";
 import yts from "yt-search";
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import dns from "node:dns/promises";
 import net from "node:net";
 import { isPublicAddress } from "./safe-http.js";
@@ -12,6 +13,7 @@ import { isOwner } from "./access.js";
 
 const TMP_DIR = path.join(process.cwd(), "cache", "tmp");
 const BIN_DIR = path.join(process.cwd(), "cache", "bin");
+const YTDLP_RELEASE_API = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest";
 const UA =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
@@ -182,32 +184,106 @@ function works(bin) {
 let ffmpegOk;
 const hasFfmpeg = () => (ffmpegOk ??= (() => { try { return spawnSync("ffmpeg", ["-version"], { timeout: 8000 }).status === 0; } catch (e) { return false; } })());
 
+async function releaseAssetStream(rawUrl) {
+    let currentUrl = rawUrl;
+    for (let redirects = 0; redirects <= 3; redirects++) {
+        const response = await safePublicRequest(currentUrl, {
+            timeout: 60000,
+            maxContentLength: 128 * 1024 * 1024,
+            responseType: "stream",
+            validateStatus: () => true,
+            headers: { "User-Agent": UA, Accept: "application/octet-stream" }
+        });
+        if ([301, 302, 303, 307, 308].includes(response.status)) {
+            const location = response.headers?.location;
+            response.data?.destroy();
+            if (!location) throw new Error("GitHub release download returned an empty redirect.");
+            const next = new URL(location, currentUrl);
+            if (next.protocol !== "https:") throw new Error("Release download redirected outside HTTPS.");
+            currentUrl = next.href;
+            continue;
+        }
+        if (response.status < 200 || response.status >= 300) {
+            response.data?.destroy();
+            throw new Error("GitHub release download returned HTTP " + response.status + ".");
+        }
+        return response;
+    }
+    throw new Error("GitHub release download redirected too many times.");
+}
+
 async function downloadYtdlp() {
     fs.ensureDirSync(BIN_DIR);
     const tmp = LOCAL_BIN + ".new";
-    const res = await axios({
-        url: `https://github.com/yt-dlp/yt-dlp/releases/latest/download/${assetName()}`,
-        method: "GET", responseType: "stream", timeout: 60000, maxRedirects: 8, headers: { "User-Agent": UA }
-    });
-    await new Promise((resolve, reject) => {
-        const writer = fs.createWriteStream(tmp);
-        res.data.on("error", reject);
-        writer.on("error", reject);
-        writer.on("finish", resolve);
-        res.data.pipe(writer);
-    });
-    if (fs.statSync(tmp).size < 1024 * 1024) { safeUnlink(tmp); throw new Error("yt-dlp download was incomplete"); }
-    fs.chmodSync(tmp, 0o755);
-    fs.renameSync(tmp, LOCAL_BIN);
-    console.log("[media] yt-dlp downloaded to", LOCAL_BIN);
-}
+    safeUnlink(tmp);
 
+    try {
+        const { data: release } = await safePublicRequest(YTDLP_RELEASE_API, {
+            timeout: 20000,
+            maxContentLength: 2 * 1024 * 1024,
+            headers: { "User-Agent": UA, Accept: "application/vnd.github+json" }
+        });
+        const asset = Array.isArray(release?.assets) ? release.assets.find(item => item.name === assetName()) : null;
+        const digest = String(asset?.digest || "");
+        const expectedHash = digest.match(/^sha256:([a-f0-9]{64})$/i)?.[1]?.toLowerCase();
+        const expectedSize = Number(asset?.size);
+        if (!asset || !expectedHash || !Number.isSafeInteger(expectedSize) || expectedSize < 1024 * 1024 || expectedSize > 128 * 1024 * 1024) {
+            throw new Error("GitHub did not provide a valid SHA-256 digest and size for the yt-dlp release asset.");
+        }
+
+        const assetUrl = new URL(String(asset.browser_download_url || ""));
+        const expectedPath = "/yt-dlp/yt-dlp/releases/download/" + String(release.tag_name || "") + "/";
+        if (assetUrl.protocol !== "https:" || assetUrl.hostname !== "github.com" || !assetUrl.pathname.startsWith(expectedPath) || !assetUrl.pathname.endsWith("/" + assetName())) {
+            throw new Error("GitHub returned an unexpected yt-dlp release URL.");
+        }
+
+        const response = await releaseAssetStream(assetUrl.href);
+        const hash = createHash("sha256");
+        let size = 0;
+        const writer = fs.createWriteStream(tmp);
+        try {
+            await new Promise((resolve, reject) => {
+                const fail = error => {
+                    response.data.destroy();
+                    writer.destroy();
+                    reject(error);
+                };
+                response.data.on("data", chunk => {
+                    size += chunk.length;
+                    if (size > expectedSize) return fail(new Error("yt-dlp release asset was larger than its published size."));
+                    hash.update(chunk);
+                });
+                response.data.on("error", fail);
+                writer.on("error", fail);
+                writer.on("finish", resolve);
+                response.data.pipe(writer);
+            });
+        } catch (error) {
+            writer.destroy();
+            throw error;
+        }
+
+        const actualHash = hash.digest("hex");
+        if (size !== expectedSize || actualHash !== expectedHash) {
+            throw new Error("yt-dlp failed GitHub's published size or SHA-256 check.");
+        }
+        fs.chmodSync(tmp, 0o755);
+        fs.renameSync(tmp, LOCAL_BIN);
+        console.log("[media] verified yt-dlp release " + release.tag_name + " and saved it to", LOCAL_BIN);
+    } catch (error) {
+        safeUnlink(tmp);
+        throw error;
+    }
+}
 let ytdlpReady = null;
 async function ensureYtdlp() {
     if (process.env.YTDLP_PATH) return process.env.YTDLP_PATH;
     if (fs.existsSync(LOCAL_BIN)) {
         const old = Date.now() - fs.statSync(LOCAL_BIN).mtimeMs > REFRESH_AFTER_MS;
-        if (old && process.env.YTDLP_AUTO !== "0") { try { await downloadYtdlp(); } catch (error) { console.error("[media] yt-dlp refresh failed:", error.message); } }
+        if (old && process.env.YTDLP_AUTO !== "0") {
+            ytdlpReady ||= downloadYtdlp().finally(() => { ytdlpReady = null; });
+            try { await ytdlpReady; } catch (error) { console.error("[media] verified yt-dlp refresh failed:", error.message); }
+        }
         return LOCAL_BIN;
     }
     if (works("yt-dlp")) return "yt-dlp";
