@@ -1336,14 +1336,18 @@ export default {
         }
 
         if (sub === "status") {
-            const models = await listModels(true);
+            const models = await listModels();
             const names = models ? [...models].filter(id => /(qwen|gpt-oss|whisper|orpheus)/i.test(id)).join(", ") : "";
             const m = modes[sk] || {};
+            const ownQueue = queues.get(sk);
+            const chatTurns = (ownQueue?.jobs.length || 0) + Number(Boolean(ownQueue?.running));
             return message.reply(
                 `🤖 *Near - Status*\n\n` +
                 `Listening: ${settings[sk] ? "🟢 ON" : "🔴 OFF"} · Watch: ${m.watch ? "on" : "off"} · Away: ${m.away ? "on" : "off"}\n` +
                 `Chat log: ${chatLog[sk]?.msgs?.length || 0} messages${chatLog[sk]?.summary ? " + summary" : ""}\n` +
                 `Saved facts: ${owner ? `${memory.owner.length} about Josh, ` : ""}${(memory.threads[sk] || []).length} here\n` +
+                `AI queue: ${activeTurns}/${MAX_CONCURRENT_TURNS} active · ${totalTurns}/${MAX_TOTAL_TURNS} total · this chat ${chatTurns}/${MAX_TURNS_PER_CHAT}\n` +
+                `Background: ${activeGoals.size}/${MAX_ACTIVE_GOALS} goals · ${autoStore.data.tasks.length}/${MAX_SCHEDULED_TASKS} automations\n` +
                 `Groq key: ${groqKey() ? "set" : "❌ MISSING in .env"}\n` +
                 `Models: ${names || (models ? "none of the expected ones" : "could not check")}\n` +
                 `Voice notes: ${hasFfmpeg() ? "ready (ffmpeg found)" : "plain audio (install ffmpeg for real voice-note style)"}`
