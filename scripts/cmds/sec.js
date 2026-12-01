@@ -2,6 +2,8 @@ import dns from "node:dns/promises";
 import net from "node:net";
 import tls from "node:tls";
 import crypto from "node:crypto";
+import fs from "fs-extra";
+import path from "node:path";
 import { panel } from "../../utils/menu.js";
 import { safePublicRequest } from "../../utils/safe-http.js";
 import { lookupPhone, lookupIp, inspectSite } from "../../utils/osint.js";
@@ -51,6 +53,65 @@ function isAllowedTarget(value, { allowLoopback = false } = {}) {
  );
 }
 
+const SOURCE_EXTENSIONS = new Set([".c", ".cc", ".cpp", ".cs", ".css", ".go", ".h", ".html", ".java", ".js", ".json", ".jsx", ".mjs", ".php", ".py", ".rb", ".rs", ".sh", ".sql", ".ts", ".tsx", ".yaml", ".yml"]);
+const SOURCE_SKIP = new Set([".git", "node_modules", "cache", "bin", "dist", "build", "coverage"]);
+const SOURCE_RULES = [
+ { id: "DYNAMIC_EVAL", severity: "high", pattern: /\beval\s*\(|\bnew\s+Function\s*\(/i },
+ { id: "TLS_VERIFY_DISABLED", severity: "high", pattern: /rejectUnauthorized\s*:\s*false/i },
+ { id: "HARDCODED_CREDENTIAL", severity: "high", pattern: /\b(?:api[_-]?key|access[_-]?token|client[_-]?secret|password)\s*[:=]\s*["'`][A-Za-z0-9/+=._-]{16,}["'`]/i },
+ { id: "PRIVATE_KEY_MATERIAL", severity: "high", pattern: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i },
+ { id: "SHELL_EXECUTION", severity: "review", pattern: /\b(?:execSync|execFileSync)\s*\(|\bshell\s*:\s*true/i },
+ { id: "WILDCARD_CORS", severity: "review", pattern: /(?:Access-Control-Allow-Origin|origin)\s*[:=]\s*["'`]\*["'`]/i }
+];
+
+async function scanLocalSource(rawDir = "") {
+ const root = process.cwd();
+ const target = path.resolve(root, String(rawDir || ""));
+ const relative = path.relative(root, target);
+ if (relative.startsWith("..") || path.isAbsolute(relative)) throw new Error("Choose a directory inside the bot project.");
+ if (!await fs.pathExists(target) || !(await fs.stat(target)).isDirectory()) throw new Error("That project directory does not exist.");
+
+ const pending = [{ dir: target, depth: 0 }];
+ const findings = [];
+ let scanned = 0, totalBytes = 0, truncated = false;
+ const MAX_FILES = 250, MAX_FILE_BYTES = 1024 * 1024, MAX_TOTAL_BYTES = 8 * 1024 * 1024, MAX_FINDINGS = 25;
+ while (pending.length && scanned < MAX_FILES && totalBytes < MAX_TOTAL_BYTES && findings.length < MAX_FINDINGS) {
+  const { dir, depth } = pending.pop();
+  let entries;
+  try { entries = await fs.readdir(dir, { withFileTypes: true }); } catch { continue; }
+  for (const entry of entries) {
+   if (SOURCE_SKIP.has(entry.name) || entry.name.startsWith(".env")) continue;
+   const full = path.join(dir, entry.name);
+   if (entry.isDirectory()) {
+    if (depth < 8) pending.push({ dir: full, depth: depth + 1 });
+    continue;
+   }
+   if (!entry.isFile() || !SOURCE_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) continue;
+   let stat;
+   try { stat = await fs.stat(full); } catch { continue; }
+   if (stat.size > MAX_FILE_BYTES || totalBytes + stat.size > MAX_TOTAL_BYTES) { truncated = true; continue; }
+   let lines;
+   try { lines = (await fs.readFile(full, "utf8")).split(/\r?\n/); } catch { continue; }
+   scanned++;
+   totalBytes += stat.size;
+   const rel = path.relative(root, full).replace(/\\/g, "/");
+   for (let i = 0; i < lines.length && findings.length < MAX_FINDINGS; i++) {
+    for (const rule of SOURCE_RULES) {
+     if (rule.pattern.test(lines[i])) {
+      findings.push(`${rule.severity.toUpperCase()} · ${rule.id} · ${rel}:${i + 1}`);
+      break;
+     }
+    }
+   }
+   if (scanned >= MAX_FILES || totalBytes >= MAX_TOTAL_BYTES || findings.length >= MAX_FINDINGS) {
+    truncated = pending.length > 0 || entries.length > 0;
+    break;
+   }
+  }
+ }
+ return { findings, scanned, totalBytes, truncated };
+}
+
 function checkPort(host, port, timeout = 1200) {
  return new Promise(resolve => {
   const socket = new net.Socket();
@@ -69,7 +130,7 @@ export default {
   name: "sec",
   aliases: ["pentest", "audit", "roadmap"],
   description: "🛡️ Authorized security auditing & Ethical Hacking Roadmap 2026",
-  usage: "!sec roadmap [1-16] | headers <url> | dns <domain> | ssl <domain> | ports <host> | hash <sha256|md5> <text>",
+  usage: "!sec roadmap [1-16] | source [dir] | headers <url> | dns <domain> | ssl <domain> | ports <host> | hash <sha256|md5> <text>",
   role: 3,
   cooldown: 5,
   category: "owner"
@@ -83,6 +144,7 @@ export default {
     "Set SEC_ALLOWED_TARGETS for domains/IPs you own or have permission to audit.",
     "",
     "!sec roadmap [1-16]       2026 Ethical Hacking Roadmap",
+    "!sec source [dir]         Scan local source for risky patterns",
     "!sec headers <url>        Audit HTTP security headers",
     "!sec dns <domain>         DNS / MX / TXT / SPF recon",
     "!sec ssl <domain>         TLS certificate audit",
@@ -183,6 +245,23 @@ export default {
     "",
     open.length ? `✅ Open: ${open.join(", ")}` : "🔒 No common ports responded."
    ], "Authorized targets only"));
+  }
+
+  if (sub === "source") {
+   try {
+    const result = await scanLocalSource(args.slice(1).join(" "));
+    const rows = [
+     `Scanned ${result.scanned} source files · ${(result.totalBytes / 1024).toFixed(0)} KB`,
+     "",
+     ...(result.findings.length ? result.findings : ["✅ No configured patterns found."]),
+     "",
+     result.truncated ? "Scan limits reached; some files may not have been checked." : "Scan completed.",
+     "Pattern matches need manual review; this is not a proof of vulnerability."
+    ];
+    return message.reply(panel("🛡️ Local Source Audit", rows, "Offline · Owner project"));
+   } catch (error) {
+    return message.reply(`⚠️ Source audit failed: ${String(error.message).slice(0, 180)}`);
+   }
   }
 
   if (sub === "hash") {
