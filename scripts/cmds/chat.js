@@ -696,9 +696,24 @@ function scheduleTaskTool(ctx, { label, action, delay_minutes, cron_expr }) {
 }
 
 function listTasksTool(ctx) {
-    const mine = autoStore.data.tasks.filter(t => t.threadID === ctx.threadID);
-    if (!mine.length) return "No active tasks in this chat.";
-    return mine.map(t => `${t.id} | ${t.label} | ${t.cron_expr ? `cron: ${t.cron_expr}` : `at ${clock(t.runAt)}`} | ${t.action}`).join("\n");
+    const scope = chatScope(ctx);
+    const goals = [...activeGoals.entries()]
+        .filter(([key]) => key === scope || safeOwner(ctx))
+        .map(([, job]) => `goal ${job.id} | ${job.label} | step ${job.step}/16${job.cancelRequested ? " | stopping" : " | running"}`);
+    const tasks = autoStore.data.tasks
+        .filter(t => t.threadID === ctx.threadID)
+        .map(t => `${t.id} | ${t.label} | ${t.cron_expr ? `cron: ${t.cron_expr}` : `at ${clock(t.runAt)}`} | ${t.action}`);
+    return [...goals, ...tasks].join("\n") || "No active goals or scheduled tasks in this chat.";
+}
+
+function cancelGoalTool(ctx, id) {
+    const scope = chatScope(ctx);
+    for (const [key, job] of activeGoals) {
+        if (job.id !== id || (key !== scope && !safeOwner(ctx))) continue;
+        job.cancelRequested = true;
+        return `Cancellation requested for goal "${job.id}". It will stop after any current model or tool request returns.`;
+    }
+    return null;
 }
 
 function cancelTaskTool(ctx, { id }) {
@@ -838,7 +853,7 @@ away ? `AWAY MODE: Josh is away and you're covering this chat for him. Reply nat
 /* ------------------------------------------------------------------ */
 /*  Agent loop                                                          */
 /* ------------------------------------------------------------------ */
-async function agent(ctx, userContent, withImage, flags, maxSteps = 12) {
+async function agent(ctx, userContent, withImage, flags, maxSteps = 12, control = null) {
     const sk = chatScope(ctx);
     const messages = [
         { role: "system", content: await systemPrompt(ctx, flags) },
@@ -847,8 +862,13 @@ async function agent(ctx, userContent, withImage, flags, maxSteps = 12) {
     ];
     const kind = withImage ? "vision" : "text";
     const activeTools = flags.owner ? OWNER_TOOLS : TOOLS;
+    const checkCancelled = () => {
+        if (control?.cancelRequested) throw new Error("Goal cancelled by request.");
+    };
 
     for (let step = 0; step < maxSteps; step++) {
+        checkCancelled();
+        if (control) control.step = step + 1;
         const last = step === maxSteps - 1;
         let result;
         try {
@@ -857,16 +877,19 @@ async function agent(ctx, userContent, withImage, flags, maxSteps = 12) {
             if (last) throw error;
             result = await complete({ messages, kind, maxTokens: 2500, temperature: 0.8, timeout: 70000 });
         }
+        checkCancelled();
         const reply = result.message;
         const calls = reply.tool_calls || [];
         if (!calls.length) return stripThinking(reply.content) || null;
 
-        messages.push({ role: "assistant", content: reply.content || "", tool_calls: calls });
-        for (const call of calls) {
+        const boundedCalls = calls.slice(0, 3);
+        messages.push({ role: "assistant", content: reply.content || "", tool_calls: boundedCalls });
+        for (const call of boundedCalls) {
+            checkCancelled();
             let args = {};
             try { args = JSON.parse(call.function?.arguments || "{}"); } catch (error) {}
             const output = await runTool(ctx, call.function?.name, args);
-            messages.push({ role: "tool", tool_call_id: call.id, content: String(output).slice(0, 6000) });
+            messages.push({ role: "tool", tool_call_id: call.id, content: String(output).slice(0, 3500) });
         }
     }
     return null;
@@ -1111,23 +1134,30 @@ export default {
         }
 
         if (sub === "cancel" && args[1]) {
-            return message.reply(cancelTaskTool(context, { id: args[1] }));
+            const goalResult = cancelGoalTool(context, args[1]);
+            return message.reply(goalResult || cancelTaskTool(context, { id: args[1] }));
+        }
+
+        if (sub === "goals") {
+            return message.reply(`🎯 *Background Goals*\n\n${listTasksTool(context)}`);
         }
 
         if (sub === "goal") {
-            const goalText = args.slice(1).join(" ").trim();
+            const goalText = args.slice(1).join(" ").trim().slice(0, 1000);
             if (!goalText) return message.reply("Usage: `!chat goal <complex task>` — Near runs up to 16 autonomous steps in the background and delivers the result here.");
             const goalKey = chatScope(context);
             if (activeGoals.has(goalKey)) return message.reply("A goal is already running for this chat. Wait for it to finish.");
             if (activeGoals.size >= MAX_ACTIVE_GOALS) return message.reply("The server is at its background-goal limit. Try again when a current goal finishes.");
-            activeGoals.set(goalKey, Date.now());
-            await message.reply(`🎯 *Autonomous Goal Started*\n_${goalText.slice(0, 200)}_\n\nRunning in the background (up to 16 steps). I'll message here when done.`);
+            const goalId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+            const job = { id: goalId, label: goalText.slice(0, 80), threadID, step: 0, cancelRequested: false };
+            activeGoals.set(goalKey, job);
+            await message.reply(`🎯 *Autonomous Goal Started*\n_${goalText.slice(0, 200)}_\n\nGoal ID: ${goalId} · running in the background (up to 16 steps). I'll message here when done.`);
             (async () => {
                 try {
-                    const out = await agent(context, `[AUTONOMOUS GOAL — complete every step thoroughly using tools, self-heal on errors, and deliver the final result]: ${goalText}`, false, { owner, away: false }, 16);
+                    const out = await agent(context, `[AUTONOMOUS GOAL — complete every step thoroughly using tools, self-heal on errors, and deliver the final result]: ${goalText}`, false, { owner, away: false }, 16, job);
                     if (out) await sendText(context.sock, threadID, `🎯 *Goal Complete*\n\n${out}`, event);
                 } catch (e) {
-                    await sendText(context.sock, threadID, `⚠️ *Goal Stopped:* ${String(e.message).slice(0, 250)}`, event);
+                    await sendText(context.sock, threadID, job.cancelRequested ? `🛑 *Goal Cancelled*\n\n${job.id} stopped after the current request finished.` : `⚠️ *Goal Stopped:* ${String(e.message).slice(0, 250)}`, event);
                 } finally {
                     activeGoals.delete(goalKey);
                 }
