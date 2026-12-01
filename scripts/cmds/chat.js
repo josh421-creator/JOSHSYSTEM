@@ -50,6 +50,8 @@ const SENSITIVE = new Set([
     "admin", "role", "access", "ban", "unban", "kick", "promote", "demote", "block", "warn", "setpfp",
     "setname", "thread", "on", "off", "prefix", "settings", "antilink", "setwelcome", "setleave"
 ]);
+// Scheduled commands run without a live message authorization check, so only harmless read-only commands are allowed.
+const SAFE_AUTOMATION_COMMANDS = new Set(["joke", "randomquote", "uptime", "stats"]);
 const NEVER = new Set(["chat"]); // would loop
 
 /* ------------------------------------------------------------------ */
@@ -698,16 +700,18 @@ async function fireTask(sock, task) {
         if (text.startsWith("!")) {
             const [rawName, ...args] = text.slice(1).trim().split(/\s+/);
             const cmd = global.client.commands.get(rawName.toLowerCase()) || global.client.aliases.get(rawName.toLowerCase());
-            if (cmd && !SENSITIVE.has(cmd.config.name) && !NEVER.has(cmd.config.name)) {
-                const fakeEvent = { key: { remoteJid: task.threadID, fromMe: true, id: `auto_${Date.now()}` }, message: { conversation: text }, pushName: "Automation" };
-                const message = {
-                    send: form => sock.sendMessage(task.threadID, { text: form }),
-                    reply: form => sock.sendMessage(task.threadID, { text: form }),
-                    edit: () => {}, react: () => {}, unsend: () => {}
-                };
-                await commandHandler({ sock, event: fakeEvent, threadID: task.threadID, senderID: task.senderID, message, font: global.utils?.font, admins: global.client.config?.admins || [], prefix: "!", commandName: cmd.config.name, args });
+            if (!cmd || !SAFE_AUTOMATION_COMMANDS.has(cmd.config.name)) {
+                await sock.sendMessage(task.threadID, { text: `⚠️ *${task.label}*\nScheduled command !${rawName} was not run. Use a text reminder or a read-only command: ${[...SAFE_AUTOMATION_COMMANDS].map(name => `!${name}`).join(", ")}.` });
                 return;
             }
+            const fakeEvent = { key: { remoteJid: task.threadID, fromMe: true, id: `auto_${Date.now()}` }, message: { conversation: text }, pushName: "Automation" };
+            const message = {
+                send: form => sock.sendMessage(task.threadID, { text: form }),
+                reply: form => sock.sendMessage(task.threadID, { text: form }),
+                edit: () => {}, react: () => {}, unsend: () => {}
+            };
+            await commandHandler({ sock, event: fakeEvent, threadID: task.threadID, senderID: task.senderID, message, font: global.utils?.font, admins: global.client.config?.admins || [], prefix: "!", commandName: cmd.config.name, args });
+            return;
         }
         await sock.sendMessage(task.threadID, { text: `⏰ *${task.label}*\n${text}` });
     } catch (e) {
