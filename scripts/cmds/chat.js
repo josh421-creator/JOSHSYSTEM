@@ -885,7 +885,6 @@ function listTasksTool(ctx) {
         .map(([, job]) => "goal " + job.id + " | " + job.label + " | step " + job.step + "/16" + (job.cancelRequested ? " | stopping" : " | running"));
     const interrupted = goalStore.data.items
         .filter(item => item.status === "interrupted" && item.scope === scope)
-        .slice(-5)
         .map(item => "interrupted goal " + item.id + " | " + item.label + " | step " + item.step + "/16 | resume with !chat resume " + item.id);
     const tasks = autoStore.data.tasks
         .filter(t => t.threadID === ctx.threadID)
@@ -956,7 +955,7 @@ async function launchBackgroundGoal({ context, event, message, owner, task, reco
         await message.reply(title + String.fromCharCode(10) + "_" + String(task).slice(0, 200) + "_" + String.fromCharCode(10, 10) + "Goal ID: " + goalId + " · running in the background (up to " + remaining + " more steps).");
     } catch (error) {
         activeGoals.delete(goalKey);
-        saveGoalRecord(job, "failed");
+        saveGoalRecord(job, record ? "interrupted" : "failed");
         throw error;
     }
 
@@ -973,7 +972,8 @@ async function launchBackgroundGoal({ context, event, message, owner, task, reco
                 await sendText(context.sock, threadID, "⚠️ *Goal paused at its 16-step limit.*" + String.fromCharCode(10) + "Progress is saved. Use !chat tasks then !chat resume " + goalId + " to continue.", event);
             }
         } catch (error) {
-            saveGoalRecord(job, job.cancelRequested ? "cancelled" : "failed");
+            const finalStatus = job.cancelRequested ? "cancelled" : job.status === "completed" ? "completed" : "interrupted";
+            saveGoalRecord(job, finalStatus);
             try {
                 const notice = job.cancelRequested
                     ? "🛑 *Goal Cancelled*" + String.fromCharCode(10, 10) + job.id + " stopped after the current request finished."
@@ -989,7 +989,7 @@ async function launchBackgroundGoal({ context, event, message, owner, task, reco
 
     if (!queuedGoal) {
         activeGoals.delete(goalKey);
-        saveGoalRecord(job, "failed");
+        saveGoalRecord(job, record ? "interrupted" : "failed");
         return message.reply("The AI work queue is full, so this goal wasn't started. Try again when a current task finishes.");
     }
     queuedGoal.catch(error => console.error("[chat] goal queue failed:", error.message));
