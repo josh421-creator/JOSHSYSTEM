@@ -20,7 +20,7 @@ export default {
             return message.reply([
                 "✅ Deleted-message recovery is ON for this group.",
                 "For new messages, Josh System may temporarily cache text and eligible media in RAM. A deletion can be re-sent automatically.",
-                "The cache keeps up to 10 recent deletions for this group for up to 24 hours. Media is limited to 2 MB per item and 16 MB total across the bot.",
+                "The cache keeps up to 10 recent deletions for this group on this connected bot account for up to 24 hours. Media is limited to 2 MB per item and 16 MB total across the bot.",
                 "Group admins can turn it off with !antidelete off. This setting is visible to the group."
             ].join("\n"));
         }
