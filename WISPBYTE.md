@@ -34,7 +34,8 @@ Background goal checkpoints are stored locally in `cache/chat_goals.json` (up to
 
 ## IP lookup privacy
 
-`!sec ip` uses the free HTTPS endpoint at `ipwho.is` without an API key and caches up to 256 recent IP results in memory for one hour. Its published free endpoint limit is 1,000 requests per day and it has no uptime guarantee. IP region results are approximate and cannot locate a phone or household.
+`!sec ip` uses the open-source ip2region JavaScript binding and a local IPv4 or IPv6 database. On first lookup for an address family, the bot downloads the corresponding database into `cache/ip2region/` from a pinned upstream commit and verifies its Git blob hash before saving it. The IPv4 file is about 11 MB and IPv6 file about 37 MB; downloads happen only for the family queried. The binding's vector-index cache uses about 512 KiB per family, while the larger data file stays on disk. Keep `cache/` on persistent storage to avoid downloading again after restart. The database is updated irregularly, so results may be stale. Region estimates are approximate and cannot locate a phone or household. The upstream binding and database are available under Apache-2.0 or MIT.
+
 
 ## Code execution and privacy
 
