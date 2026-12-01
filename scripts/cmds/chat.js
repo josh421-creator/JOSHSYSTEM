@@ -599,14 +599,15 @@ async function searchCodeTool(ctx, { pattern, dir }) {
     if (!root || !await fs.pathExists(root)) return "Directory must be inside the project."; 
     const skip = new Set(["node_modules", ".git", "cache", "bin", "tmp"]);
     const hits = [];
-    let scannedFiles = 0, scannedDirectories = 0, scannedBytes = 0, limited = false;
+    let scannedFiles = 0, scannedDirectories = 0, scannedBytes = 0, scannedEntries = 0, limited = false;
     async function walk(directoryPath) {
         if (hits.length >= 60 || scannedDirectories >= 500) { limited = true; return; }
         scannedDirectories++;
         let directory;
         try { directory = await opendir(directoryPath); } catch { return; }
         for await (const entry of directory) {
-            if (skip.has(entry.name) || entry.isSymbolicLink() || hits.length >= 60) continue;
+            if (hits.length >= 60 || ++scannedEntries > 10000) { limited = true; break; }
+            if (skip.has(entry.name) || entry.isSymbolicLink()) continue;
             const full = path.join(directoryPath, entry.name);
             if (entry.isDirectory()) {
                 await walk(full);
