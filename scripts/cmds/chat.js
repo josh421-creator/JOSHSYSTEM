@@ -356,7 +356,7 @@ const OWNER_TOOLS = [
         command: str("shell command to run on the server"),
         cwd: str("optional working directory relative to project root")
     }, ["command"]),
-    fn("search_code", "Claude Code-style grep across the server codebase. Returns matching file:line entries.", {
+    fn("search_code", "Search literal text across bounded portions of the server codebase. Returns matching file:line entries.", {
         pattern: str("text or regex pattern to search for"),
         dir: str("optional subdirectory relative to project root, e.g. 'scripts/cmds'")
     }, ["pattern"]),
@@ -590,105 +590,145 @@ async function runTerminalTool(ctx, { command, cwd }) {
 }
 
 async function searchCodeTool(ctx, { pattern, dir }) {
-    if (!safeOwner(ctx)) return "Only Josh (owner) can search server code.";
-    const q = String(pattern || "").trim();
-    if (!q) return "No search pattern provided.";
-    const root = dir ? path.resolve(process.cwd(), safeRelPath(dir) || "") : process.cwd();
-    if (!await fs.pathExists(root)) return `Directory not found: ${dir}`;
-    let regex;
-    try { regex = new RegExp(q, "i"); } catch { regex = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"); }
+    if (!safeOwner(ctx)) return "Only Josh (owner) can search server code."; 
+    const query = String(pattern || "").trim();
+    if (!query) return "No search text provided."; 
+    if (query.length > 200) return "Search text is limited to 200 characters."; 
+    const projectRoot = await fs.realpath(process.cwd());
+    const root = dir ? await resolveProjectPath(dir) : projectRoot;
+    if (!root || !await fs.pathExists(root)) return "Directory must be inside the project."; 
     const skip = new Set(["node_modules", ".git", "cache", "bin", "tmp"]);
     const hits = [];
-    async function walk(d) {
-        if (hits.length >= 60) return;
-        for (const e of await fs.readdir(d, { withFileTypes: true })) {
-            if (skip.has(e.name) || hits.length >= 60) continue;
-            const full = path.join(d, e.name);
-            if (e.isDirectory()) await walk(full);
-            else if (/\.(js|mjs|ts|json|md|yml|yaml|py|sh|html|css)$/i.test(e.name)) {
+    let scannedFiles = 0, scannedDirectories = 0, scannedBytes = 0, limited = false;
+    async function walk(directoryPath) {
+        if (hits.length >= 60 || scannedDirectories >= 500) { limited = true; return; }
+        scannedDirectories++;
+        let directory;
+        try { directory = await opendir(directoryPath); } catch { return; }
+        for await (const entry of directory) {
+            if (skip.has(entry.name) || entry.isSymbolicLink() || hits.length >= 60) continue;
+            const full = path.join(directoryPath, entry.name);
+            if (entry.isDirectory()) {
+                await walk(full);
+                if (scannedDirectories >= 500) limited = true;
+            } else if (entry.isFile() && /\\.(js|mjs|ts|json|md|yml|yaml|py|sh|html|css)$/i.test(entry.name)) {
+                if (scannedFiles >= 250) { limited = true; break; }
                 try {
-                    const lines = (await fs.readFile(full, "utf8")).split(/\r?\n/);
-                    const rel = path.relative(process.cwd(), full).replace(/\\/g, "/");
-                    for (let i = 0; i < lines.length && hits.length < 60; i++) {
-                        if (regex.test(lines[i])) hits.push(`${rel}:${i + 1}: ${lines[i].trim().slice(0, 120)}`);
+                    const stat = await fs.stat(full);
+                    if (stat.size > 1024 * 1024) { limited = true; continue; }
+                    if (scannedBytes + stat.size > 8 * 1024 * 1024) { limited = true; break; }
+                    scannedFiles++;
+                    scannedBytes += stat.size;
+                    const content = await fs.readFile(full, "utf8");
+                    const fileLines = content.split(/\\r?\\n/);
+                    const rel = path.relative(projectRoot, full).replace(/\\\\/g, "/");
+                    for (let i = 0; i < fileLines.length && hits.length < 60; i++) {
+                        if (fileLines[i].slice(0, 4000).toLowerCase().includes(query.toLowerCase())) {
+                            hits.push(rel + ":" + (i + 1) + ": " + fileLines[i].trim().slice(0, 120));
+                        }
                     }
                 } catch {}
             }
+            if (hits.length >= 60) { limited = true; break; }
         }
     }
     await walk(root);
-    return redactSecrets(hits.join("\n")) || `No matches for "${q}".`;
+    const result = redactSecrets(hits.join("\\n")) || "No matches for \"" + query + "\"."; 
+    return result + (limited ? "\\n[Search limits reached; narrow the directory or search text.]" : "");
 }
 
 async function listServerFilesTool(ctx, { dir, depth = 2 }) {
-    if (!safeOwner(ctx)) return "Only Josh (owner) can list server files.";
-    const root = dir ? path.resolve(process.cwd(), safeRelPath(dir) || "") : process.cwd();
-    if (!await fs.pathExists(root)) return `Directory not found: ${dir}`;
+    if (!safeOwner(ctx)) return "Only Josh (owner) can list server files."; 
+    const projectRoot = await fs.realpath(process.cwd());
+    const root = dir ? await resolveProjectPath(dir) : projectRoot;
+    if (!root || !await fs.pathExists(root)) return "Directory must be inside the project."; 
     const maxDepth = Math.min(3, Math.max(1, Number(depth) || 2));
     const skip = new Set(["node_modules", ".git", "bin"]);
     const out = [];
-    async function walk(d, level) {
-        if (out.length >= 120 || level > maxDepth) return;
-        const entries = (await fs.readdir(d, { withFileTypes: true })).sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name));
-        for (const e of entries) {
-            if (skip.has(e.name) || out.length >= 120) continue;
-            const rel = path.relative(process.cwd(), path.join(d, e.name)).replace(/\\/g, "/");
-            out.push(e.isDirectory() ? `${rel}/` : rel);
-            if (e.isDirectory() && level < maxDepth) await walk(path.join(d, e.name), level + 1);
+    let scannedDirectories = 0, limited = false;
+    async function walk(directoryPath, level) {
+        if (out.length >= 120 || level > maxDepth || scannedDirectories >= 100) { limited = true; return; }
+        scannedDirectories++;
+        let directory;
+        try { directory = await opendir(directoryPath); } catch { return; }
+        const entries = [];
+        for await (const entry of directory) {
+            if (skip.has(entry.name)) continue;
+            if (entries.length >= 120) { limited = true; break; }
+            entries.push(entry);
+        }
+        entries.sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name));
+        for (const entry of entries) {
+            if (out.length >= 120) { limited = true; break; }
+            const full = path.join(directoryPath, entry.name);
+            const rel = path.relative(projectRoot, full).replace(/\\\\/g, "/");
+            out.push(entry.isSymbolicLink() ? rel + " (link skipped)" : (entry.isDirectory() ? rel + "/" : rel));
+            if (entry.isDirectory() && !entry.isSymbolicLink() && level < maxDepth) await walk(full, level + 1);
         }
     }
     await walk(root, 1);
-    return out.join("\n") || "(empty)";
+    return (out.join("\\n") || "(empty)") + (limited ? "\\n[Listing limited; use a narrower directory.]" : "");
 }
 
 async function readServerFileTool(ctx, { filepath, start_line, end_line }) {
-    if (!safeOwner(ctx)) return "Only Josh (owner) can read server files.";
-    const rel = String(filepath || "").trim();
-    if (!rel) return "No filepath provided.";
-    const resolved = path.resolve(process.cwd(), rel);
-    if (path.basename(resolved).startsWith(".env") && path.basename(resolved) !== ".env.example") {
-        return "Blocked: .env cannot be read directly for security.";
-    }
-    if (!await fs.pathExists(resolved)) return `File not found: ${rel}`;
+    if (!safeOwner(ctx)) return "Only Josh (owner) can read server files."; 
+    const rel = safeRelPath(filepath);
+    const resolved = rel && await resolveProjectPath(filepath);
+    if (!resolved) return "Invalid path: use a file inside the project without symlinks."; 
+    if (path.basename(rel).startsWith(".env") && path.basename(rel) !== ".env.example") return "Blocked: .env cannot be read directly for security."; 
+    if (!await fs.pathExists(resolved)) return "File not found: " + rel;
     const stat = await fs.stat(resolved);
-    if (stat.isDirectory()) return `Directory listing for ${rel}:\n${(await fs.readdir(resolved)).slice(0, 100).join("\n")}`;
-    const lines = (await fs.readFile(resolved, "utf8")).split(/\r?\n/);
-    const start = Math.max(1, Number(start_line) || 1);
-    const end = Math.min(lines.length, Number(end_line) || Math.min(lines.length, start + 149));
-    return redactSecrets(lines.slice(start - 1, end).map((l, i) => `${start + i}: ${l}`).join("\n")).slice(0, 4500);
+    if (stat.isDirectory()) {
+        const names = [];
+        for await (const entry of await opendir(resolved)) {
+            names.push(entry.name + (entry.isDirectory() ? "/" : entry.isSymbolicLink() ? " (link skipped)" : ""));
+            if (names.length >= 100) break;
+        }
+        return "Directory listing for " + rel + ":\\n" + names.join("\\n");
+    }
+    if (!stat.isFile()) return "Only regular files can be read."; 
+    if (stat.size > MAX_SERVER_FILE_BYTES) return "File is above the 256 KB chat read limit."; 
+    const fileLines = (await fs.readFile(resolved, "utf8")).split(/\\r?\\n/);
+    const startLine = Math.max(1, Math.floor(Number(start_line) || 1));
+    const requestedEnd = Number(end_line);
+    const endLine = Number.isFinite(requestedEnd) && requestedEnd >= startLine
+        ? Math.min(fileLines.length, Math.floor(requestedEnd))
+        : Math.min(fileLines.length, startLine + 149);
+    return redactSecrets(fileLines.slice(startLine - 1, endLine).map((line, index) => (startLine + index) + ": " + line).join("\\n")).slice(0, 4500);
 }
 
 async function editServerFileTool(ctx, { filepath, target, replacement }) {
-    if (!safeOwner(ctx)) return "Only Josh (owner) can edit server files.";
+    if (!safeOwner(ctx)) return "Only Josh (owner) can edit server files."; 
     const rel = safeRelPath(filepath);
-    if (!rel) return "Invalid relative filepath.";
-    const resolved = path.resolve(process.cwd(), rel);
-    if (path.basename(resolved).startsWith(".env")) return "Blocked: cannot modify .env via chat.";
-    if (!await fs.pathExists(resolved)) return `File not found: ${rel}`;
+    const resolved = rel && await resolveProjectPath(filepath);
+    if (!resolved) return "Invalid relative filepath or symbolic-link path."; 
+    if (path.basename(rel).startsWith(".env")) return "Blocked: cannot modify .env via chat."; 
+    if (!await fs.pathExists(resolved)) return "File not found: " + rel;
     const stat = await fs.stat(resolved);
-    if (stat.size > MAX_SERVER_FILE_BYTES) return "Files above 256 KB cannot be edited through chat.";
+    if (!stat.isFile()) return "Only regular files can be edited."; 
+    if (stat.size > MAX_SERVER_FILE_BYTES) return "Files above 256 KB cannot be edited through chat."; 
     const original = await fs.readFile(resolved, "utf8");
     const tgt = String(target || "");
-    if (!tgt || !original.includes(tgt)) return `Target text not found in ${rel}. Read the file first for exact text.`;
+    if (!tgt || !original.includes(tgt)) return "Target text not found in " + rel + ". Read the file first for exact text."; 
     const updated = original.replace(tgt, String(replacement ?? ""));
-    if (Buffer.byteLength(updated, "utf8") > MAX_SERVER_FILE_BYTES) return "The edited file would exceed the 256 KB chat limit.";
+    if (Buffer.byteLength(updated, "utf8") > MAX_SERVER_FILE_BYTES) return "The edited file would exceed the 256 KB chat limit."; 
     const safeArea = rel.startsWith("cache/") || rel.startsWith("scripts/cmds/tmp/");
     if (!safeArea) {
         setPendingConfirmation(`${chatScope(ctx)}:${ctx.senderID}`, { kind: "write_file", filepath: resolved, rel, content: updated, until: Date.now() + 120000 });
         return `Editing "${rel}" requires confirmation. Ask Josh to reply "confirm" within 2 minutes.`;
     }
     await fs.writeFile(resolved, updated, "utf8");
-    return `Edited ${rel}.`;
+    return "Edited " + rel + ".";
 }
 
 async function writeServerFileTool(ctx, { filepath, content }) {
-    if (!safeOwner(ctx)) return "Only Josh (owner) can write server files.";
+    if (!safeOwner(ctx)) return "Only Josh (owner) can write server files."; 
     const rel = safeRelPath(filepath);
-    if (!rel) return "Invalid relative filepath.";
-    const resolved = path.resolve(process.cwd(), rel);
-    if (path.basename(resolved).startsWith(".env")) return "Blocked: cannot modify .env via chat.";
+    const resolved = rel && await resolveProjectPath(filepath, { allowMissing: true });
+    if (!resolved) return "Invalid relative filepath or symbolic-link path."; 
+    if (path.basename(rel).startsWith(".env")) return "Blocked: cannot modify .env via chat."; 
     const fileContent = String(content || "");
-    if (Buffer.byteLength(fileContent, "utf8") > MAX_SERVER_FILE_BYTES) return "Files are limited to 256 KB through chat.";
+    if (Buffer.byteLength(fileContent, "utf8") > MAX_SERVER_FILE_BYTES) return "Files are limited to 256 KB through chat."; 
     const safeArea = rel.startsWith("cache/") || rel.startsWith("scripts/cmds/tmp/");
     if (!safeArea) {
         setPendingConfirmation(`${chatScope(ctx)}:${ctx.senderID}`, { kind: "write_file", filepath: resolved, rel, content: fileContent, until: Date.now() + 120000 });
@@ -696,9 +736,8 @@ async function writeServerFileTool(ctx, { filepath, content }) {
     }
     await fs.ensureDir(path.dirname(resolved));
     await fs.writeFile(resolved, fileContent, "utf8");
-    return `Wrote ${rel} (${fileContent.length} chars).`;
+    return "Wrote " + rel + " (" + fileContent.length + " chars).";
 }
-
 async function httpRequestTool(ctx, { method = "GET", url, headers = {}, body }) {
     if (!safeOwner(ctx)) return "Only Josh (owner) can run HTTP requests.";
     const parsed = new URL(String(url || ""));
