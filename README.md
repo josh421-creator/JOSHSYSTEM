@@ -8,7 +8,7 @@
 - **Games and learning:** chess, checkers, Minesweeper, spelling challenges, subject quizzes, C++ practice and a Groq-powered beginner tutor with SVG diagrams (`!tutor`).
 - **Media and creativity:** stickers, profile images, lyrics, logo effects and supported media downloads.
 - **Virtual economy:** balances, daily rewards, jobs, transfers, inventories, a shop, auctions and rankings.
-- **Near AGI (`!chat`):** Groq-powered AI assistant with multi-step autonomous planning, self-healing, persistent memory, Troy voice-note explanations (`!say` / chat), web & deep research (`!research`), code/project zip builder, server terminal & file tools, and n8n-style automations (`!n8n`, `POST /webhook/:id`).
+- **Near AGI (`!chat`):** Groq-powered AI assistant with bounded, cancellable background goals (`!chat goal`, `!chat goals`, `!chat cancel <ID>`), multi-step planning, persistent memory, Troy voice-note explanations (`!say` / chat), web & deep research (`!research`), code/project zip builder, server terminal & file tools, and n8n-style automations (`!n8n`, `POST /webhook/:id`).
 - **Security & Diagnostics (`!sec`):** Authorized HTTP header audit, DNS/TLS inspection, port checks, hashing, and the 2026 Ethical Hacking Roadmap.
 - **Utilities:** translation, website monitoring, runtime statistics, full server terminal (`!shell`), backups (`!backup`), deploys (`!deploy`), and code execution tools (`!eval`, `!run` through the listed Wandbox compilers).
 - **Account management:** linked-account controls, access roles and owner-only configuration.
