@@ -1,4 +1,5 @@
 import { panel, numbered, clean } from "../../utils/menu.js";
+import { getTopUsersByMoney } from "../../utils/data.js";
 export default {
   config: {
     name: 'leaderboard',
@@ -9,17 +10,13 @@ export default {
     usage: "!leaderboard"
   },
 
-  async onRun({ sock, event, threadID, message, getTable }) {
+  async onRun({ sock, event, threadID, message }) {
     try {
-      const allUsers = await getTable("userData");
+      const topUsers = await getTopUsersByMoney(10);
 
-      if (!allUsers || allUsers.length === 0) {
+      if (!topUsers.length) {
         return sock.sendMessage(threadID, { text: panel("Economy leaderboard", ["No rankings recorded yet."]) });
       }
-
-      const topUsers = allUsers
-        .sort((a, b) => (b.money || 0) - (a.money || 0))
-        .slice(0, 10);
 
       const leaderboardMsg = panel("Economy leaderboard", [
         "ORDER    Highest points first", "",
