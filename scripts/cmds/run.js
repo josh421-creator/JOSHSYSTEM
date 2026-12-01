@@ -5,7 +5,11 @@ const API = "https://wandbox.org/api";
 const MAX_CODE = 12000;
 const MAX_INPUT = 4000;
 const MAX_OUTPUT = 3600;
+const MAX_WAITING_COMPILES = 3;
 let compilerCache = { at: 0, data: null };
+let compilerFetch = null;
+let activeCompiles = 0;
+const compileQueue = [];
 
 const aliases = {
     cpp: "c++", cxx: "c++", cplusplus: "c++",
@@ -20,10 +24,40 @@ const normalize = value => {
 
 async function getCompilers() {
     if (compilerCache.data && Date.now() - compilerCache.at < 10 * 60 * 1000) return compilerCache.data;
-    const response = await axios.get(`${API}/list.json`, { timeout: 8000, maxContentLength: 2_000_000 });
-    if (!Array.isArray(response.data)) throw new Error("Compiler list was unavailable.");
-    compilerCache = { at: Date.now(), data: response.data };
-    return compilerCache.data;
+    if (compilerFetch) return compilerFetch;
+
+    compilerFetch = (async () => {
+        const response = await axios.get(`${API}/list.json`, { timeout: 8000, maxContentLength: 2_000_000 });
+        if (!Array.isArray(response.data)) throw new Error("Compiler list was unavailable.");
+        compilerCache = { at: Date.now(), data: response.data };
+        return compilerCache.data;
+    })();
+    try { return await compilerFetch; }
+    finally { compilerFetch = null; }
+}
+
+function startCompile(job) {
+    activeCompiles++;
+    Promise.resolve().then(job.run).then(job.resolve, job.reject).then(() => {
+        activeCompiles--;
+        const next = compileQueue.shift();
+        if (next) startCompile(next);
+    });
+}
+
+function compileWithLimit(run) {
+    return new Promise((resolve, reject) => {
+        const job = { run, resolve, reject };
+        if (activeCompiles === 0 && !compileQueue.length) {
+            startCompile(job);
+        } else if (compileQueue.length >= MAX_WAITING_COMPILES) {
+            const error = new Error("The public compiler is busy; try again shortly.");
+            error.code = "WANDBOX_QUEUE_FULL";
+            reject(error);
+        } else {
+            compileQueue.push(job);
+        }
+    });
 }
 
 function compilerFor(compilers, requested) {
@@ -110,7 +144,7 @@ export default {
             const compiler = compilerFor(compilers, language);
             if (!compiler) throw new Error(`No hosted compiler is listed for "${language}".`);
 
-            const response = await axios.post(`${API}/compile.json`, {
+            const response = await compileWithLimit(() => axios.post(`${API}/compile.json`, {
                 compiler: compiler.name,
                 code,
                 stdin,
@@ -120,7 +154,7 @@ export default {
                 timeout: 20000,
                 maxContentLength: 64000,
                 maxBodyLength: MAX_CODE + MAX_INPUT + 2000
-            });
+            }));
 
             const result = response.data || {};
             const sections = [
@@ -141,7 +175,7 @@ export default {
             await sock.sendMessage(chatId, { react: { text: "✅", key: event.key } });
         } catch (error) {
             await sock.sendMessage(chatId, { react: { text: "❌", key: event.key } });
-            const reason = error.response?.status === 429
+            const reason = error.code === "WANDBOX_QUEUE_FULL" || error.response?.status === 429
                 ? "The public compiler is busy. Try again later."
                 : String(error.message || "").includes("listed")
                     ? String(error.message)
