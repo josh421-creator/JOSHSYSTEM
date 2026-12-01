@@ -20,9 +20,9 @@ const list = (...items) => [...new Set(items.flat().filter(Boolean))];
 
 // Order matters: the first one that works is used.
 const PREF = {
-    text: () => list(process.env.GROQ_MODEL, "openai/gpt-oss-120b", "qwen/qwen3.6-27b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"),
-    vision: () => list(process.env.GROQ_VISION_MODEL, "qwen/qwen3.8-27b", "qwen/qwen3.6-27b"),
-    build: () => list(process.env.GROQ_BUILD_MODEL, "openai/gpt-oss-120b", "qwen/qwen3.6-27b", "qwen/qwen3.8-27b")
+    text: () => list(process.env.GROQ_MODEL_TEXT, process.env.GROQ_MODEL, "openai/gpt-oss-120b", "qwen/qwen3.6-27b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"),
+    vision: () => list(process.env.GROQ_MODEL_VISION, process.env.GROQ_VISION_MODEL, "qwen/qwen3.8-27b", "qwen/qwen3.6-27b"),
+    build: () => list(process.env.GROQ_MODEL_BUILD, process.env.GROQ_BUILD_MODEL, "openai/gpt-oss-120b", "qwen/qwen3.6-27b", "qwen/qwen3.8-27b")
 };
 
 /* ------------------------------------------------------------------ */
