@@ -111,6 +111,7 @@ export default async function messageHandler({ font, sock, event, log, proto }) 
     chat:threadID,
     event:{key:event.key,message:msg},
     sender:senderID,
+    sock,
     name:event.pushName
    });
   }
