@@ -14,6 +14,7 @@
  * read images / documents / voice notes, build zipped projects, draw and send voice notes.
  */
 import axios from "axios";
+import { safePublicRequest } from "../../utils/safe-http.js";
 import fs from "fs-extra";
 import path from "node:path";
 import os from "node:os";
@@ -658,8 +659,8 @@ async function httpRequestTool(ctx, { method = "GET", url, headers = {}, body })
     const parsed = new URL(String(url || ""));
     if (!/^https?:$/.test(parsed.protocol)) return "Only http and https URLs are allowed.";
     const m = String(method || "GET").toUpperCase();
-    const res = await axios({
-        method: m, url: parsed.toString(), headers,
+    const res = await safePublicRequest(parsed.toString(), {
+        method: m, headers,
         data: body ? (typeof body === "string" && /^[\[{]/.test(body.trim()) ? JSON.parse(body) : body) : undefined,
         timeout: 15000, validateStatus: () => true, maxContentLength: 2 * 1024 * 1024
     });
