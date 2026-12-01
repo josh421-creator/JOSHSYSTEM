@@ -1130,7 +1130,7 @@ export default {
         }
 
         if (sub === "tasks" || sub === "automations") {
-            return message.reply(`⏰ *Scheduled Tasks*\n\n${listTasksTool(context)}`);
+            return message.reply(`⏰ *Tasks & Goals*\n\n${listTasksTool(context)}`);
         }
 
         if (sub === "cancel" && args[1]) {
