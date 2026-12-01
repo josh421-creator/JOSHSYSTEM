@@ -4,7 +4,7 @@
 
 ## What it does
 
-- **Group management:** moderation, warnings, member controls, polls and group information.
+- **Group management:** moderation, warnings, member controls, polls and group information. Group admins can opt into transparent deleted-message recovery with `!antidelete on`; `!restoredeleted` re-sends up to the latest 10 cached deletions.
 - **Games and learning:** chess, checkers, Minesweeper, spelling challenges, subject quizzes, C++ practice and a Groq-powered beginner tutor with SVG diagrams (`!tutor`).
 - **Media and creativity:** stickers, profile images, lyrics, logo effects and supported media downloads.
 - **Virtual economy:** balances, daily rewards, jobs, transfers, inventories, a shop, auctions and rankings.
@@ -14,6 +14,8 @@
 - **Account management:** linked-account controls, access roles and owner-only configuration.
 
 AI features use Groq and require your own `GROQ_API_KEY` in `.env`; the repository does not contain shared API keys. `!run` submits code to Wandbox’s public compiler service, so do not send private source code, passwords or API keys. Service availability and supported languages depend on the provider.
+
+Group deleted-message recovery is off by default and requires a group admin to enable it. When on, the bot announces the setting in the group, caches new message text and eligible media in RAM, and may re-send deleted content automatically. It retains at most 10 deleted messages per group for up to 24 hours; incoming-message cache expires after 15 minutes. Media items are limited to 2 MB each and 16 MB total across the bot. Turning it off clears that group's cached content. Media that cannot be downloaded or exceeds the limit is not retained.
 
 ## Cost and data sharing
 
