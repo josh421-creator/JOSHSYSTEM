@@ -125,25 +125,6 @@ class Utils {
         }
     }
 
-    async uploadToImgbb(filePath) {
-        try {
-            const formData = new FormData();
-            formData.append("image", fs.createReadStream(filePath));
-            const response = await axios.post(
-                `https://api.imgbb.com/1/upload?key=${global.client.config.keys.IMGBB}`,
-                formData,
-                {
-                    headers: {
-                        ...formData.getHeaders()
-                    }
-                }
-            );
-            return response.data.data;
-        } catch (error) {
-            log.error(`Error uploading file to imgbb: ${error.message}`);
-        }
-    }
-
     get font() {
         return font;
     }
