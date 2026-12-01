@@ -18,6 +18,7 @@ Add these values in Startup → environment variables, or use a private `.env` f
 - `OWNER_NUMBER`: the owner's WhatsApp number, with country code.
 - `PAIRING_NUMBER`: the number to pair when the bot asks for pairing.
 - Other optional settings from `.env.example`, as needed.
+- `SEC_ALLOWED_TARGETS`: comma-separated domains or IPs you own or are authorized to assess before using active `!sec headers`, `!sec ssl`, or `!sec ports` checks. Port checks also allow `localhost`/loopback.
 
 Never commit a real `.env` file or paste API keys into chat, logs, or public issues. The repository's `.gitignore` excludes `.env`. The bot does not include a shared Groq key; you need your own key and are subject to Groq's current quota and terms.
 
