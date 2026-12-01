@@ -39,7 +39,7 @@ const MAX_CODE = 12000;
 const MAX_CODE_BYTES = 48 * 1024;
 const MAX_INPUT = 4000;
 const MAX_INPUT_BYTES = 16 * 1024;
-const SOURCE_FILE_RE = /\\.(txt|c|h|cc|cpp|cxx|hpp|js|mjs|ts|py|go|rs|java|kt|cs|swift|php|rb|sh|lua|pl|sql|r|scala|dart|ex|exs|clj|hs|ml|pas|jl|f|f90|cob|asm)$/i;
+const SOURCE_FILE_RE = /\.(txt|c|h|cc|cpp|cxx|hpp|js|mjs|ts|py|go|rs|java|kt|cs|swift|php|rb|sh|lua|pl|sql|r|scala|dart|ex|exs|clj|hs|ml|pas|jl|f|f90|cob|asm)$/i;
 const MAX_OUTPUT = 3600;
 const MAX_WAITING_COMPILES = 3;
 let compilerCache = readCompilerCache();
@@ -210,7 +210,7 @@ export default {
                     if (buffer.includes(0)) {
                         return sock.sendMessage(chatId, { text: "That source file contains binary data; send a plain-text source file instead." }, { quoted: event });
                     }
-                    code = buffer.toString("utf8").replace(/^\\uFEFF/, "");
+                    code = buffer.toString("utf8").replace(/^\uFEFF/, "");
                 } catch (error) {
                     return sock.sendMessage(chatId, { text: "Could not read that source file: " + String(error.message || "download failed").slice(0, 180) }, { quoted: event });
                 }
