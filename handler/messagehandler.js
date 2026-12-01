@@ -94,7 +94,7 @@ export default async function messageHandler({ font, sock, event, log, proto }) 
   const isEnable=command?.config.chatControl&&command.config.name==="on";
   if(!active&&!isEnable)return;
   if(revoked?.id){
-   if(!antiDeleteEnabled(threadID))return;
+   if(!antiDeleteEnabled(myNumber,threadID))return;
    const saved=findIncoming(myNumber,threadID,revoked.id);
    if(saved){
     await waitForMedia(saved,2500);
@@ -105,7 +105,7 @@ export default async function messageHandler({ font, sock, event, log, proto }) 
    }
    return;
   }
-  if(!isCommandText&&!event.key.fromMe&&event.key.id&&(text||hasMedia)&&antiDeleteEnabled(threadID)){
+  if(!isCommandText&&!event.key.fromMe&&event.key.id&&(text||hasMedia)&&antiDeleteEnabled(myNumber,threadID)){
    captureIncoming({
     account:myNumber,
     chat:threadID,
