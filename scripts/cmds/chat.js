@@ -1451,7 +1451,7 @@ export default {
                 cancelRequested: false,
                 onProgress: owner ? async ({ step }) => {
                     try {
-                        await sendText(context.sock, threadID, `🔄 *Goal Progress*\\nGoal ${goalId} · step ${step}/16 complete. Still working.`, event);
+                        await sendText(context.sock, threadID, `🔄 *Goal Progress*\nGoal ${goalId} · step ${step}/16 complete. Still working.`, event);
                     } catch (error) {
                         console.error("[chat] goal progress delivery failed:", error.message);
                     }
