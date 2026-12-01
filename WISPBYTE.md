@@ -23,7 +23,7 @@ Never commit a real `.env` file or paste API keys into chat, logs, or public iss
 
 ## Keeping memory and usage bounded
 
-Chat history and saved facts have fixed caps. Interactive AI work uses at most two concurrent turns, retains at most eight active or queued turns globally, and accepts at most three turns per chat. It returns a busy response when those limits are reached. Background goals are separately limited to two concurrent goals. These caps keep bursts of messages from creating unlimited queues on a small server.
+Chat history and saved facts have fixed caps. Interactive AI work uses at most two concurrent turns, retains at most eight active or queued turns globally, and accepts at most three turns per chat. It returns a busy response when those limits are reached. Background goals are separately limited to two concurrent goals, and persisted reminders/automations are capped at 20. These caps keep bursts of messages from creating unlimited queues on a small server.
 
 Wispbyte's free account guidance currently says to sign in to the client panel at least once every two weeks to keep a free server running; check its current [Getting Started guide](https://wispbyte.com/kb/getting-started) for any policy changes.
 
