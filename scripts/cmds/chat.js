@@ -687,6 +687,8 @@ async function sendWhatsAppMessageTool(ctx, { to, text }) {
 /*  n8n-style Scheduled Automations                                     */
 /* ------------------------------------------------------------------ */
 const autoStore = makeStore("chat_automations.json", { tasks: [] });
+const MAX_SCHEDULED_TASKS = 20;
+if (!Array.isArray(autoStore.data.tasks)) autoStore.data.tasks = [];
 const activeJobs = new Map();
 
 async function fireTask(sock, task) {
@@ -737,6 +739,9 @@ function scheduleTaskTool(ctx, { label, action, delay_minutes, cron_expr }) {
     if (!cleanAction) return "Action cannot be empty.";
     if (cron_expr && !cron.validate(cron_expr)) return `Invalid cron expression "${cron_expr}". Use 5 fields like "0 7 * * *".`;
     if (!cron_expr && !(Number(delay_minutes) > 0)) return "Provide either delay_minutes (> 0) or cron_expr.";
+    if (autoStore.data.tasks.length >= MAX_SCHEDULED_TASKS) {
+        return `Task storage is full (${MAX_SCHEDULED_TASKS} tasks). Cancel an existing task before adding another.`;
+    }
 
     const id = Math.random().toString(36).slice(2, 8);
     const task = {
@@ -1209,8 +1214,19 @@ export default {
         global.client.buildProject = buildProject;
         if (!sock) return;
         const now = Date.now();
-        autoStore.data.tasks = autoStore.data.tasks.filter(t => t.cron_expr || (t.runAt && t.runAt > now));
-        autoStore.save();
+        const seen = new Set();
+        autoStore.data.tasks = autoStore.data.tasks.filter(task => {
+            if (!task || typeof task !== "object" || typeof task.id !== "string" ||
+                typeof task.threadID !== "string" || typeof task.senderID !== "string" ||
+                typeof task.label !== "string" || typeof task.action !== "string" ||
+                seen.has(task.id)) return false;
+            const valid = task.cron_expr
+                ? cron.validate(task.cron_expr)
+                : Number.isFinite(Number(task.runAt)) && Number(task.runAt) > now;
+            if (valid) seen.add(task.id);
+            return valid;
+        }).slice(-MAX_SCHEDULED_TASKS);
+        autoStore.save(true);
         for (const task of autoStore.data.tasks) registerTask(sock, task);
     },
 
