@@ -391,6 +391,8 @@ const OWNER_TOOLS = [
 
 const MIME = { txt: "text/plain", md: "text/markdown", csv: "text/csv", json: "application/json", html: "text/html", css: "text/css", js: "text/javascript", py: "text/x-python", xml: "application/xml", yml: "text/yaml", yaml: "text/yaml" };
 
+const MAX_SERVER_FILE_BYTES = 256 * 1024;
+
 function safeRelPath(p) {
     const clean = String(p || "").replace(/\\/g, "/").replace(/^[a-zA-Z]:/, "").replace(/^\/+/, "").trim();
     const parts = clean.split("/").filter(Boolean);
@@ -504,6 +506,18 @@ async function execCommand(ctx, cmd, args) {
 }
 
 const pendingConfirm = new Map(); // "thread:sender" -> { kind, real, args, command, cwd, filepath, content, until }
+const MAX_PENDING_CONFIRMATIONS = 20;
+function setPendingConfirmation(key, value) {
+    const now = Date.now();
+    for (const [oldKey, record] of pendingConfirm) {
+        if (!record || record.until <= now) pendingConfirm.delete(oldKey);
+    }
+    pendingConfirm.delete(key);
+    pendingConfirm.set(key, value);
+    while (pendingConfirm.size > MAX_PENDING_CONFIRMATIONS) {
+        pendingConfirm.delete(pendingConfirm.keys().next().value);
+    }
+}
 
 const SECRET_RE = /(gsk_[A-Za-z0-9]{15,}|ghp_[A-Za-z0-9]{15,}|AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9]{15,}|(?:GROQ_API_KEY|PASTEBIN_API_KEY|IMGBB_API_KEY|API_TOKEN|ALOC_ACCESS_TOKEN|SDASH_ACCESS_TOKEN)=[^\s\r\n]+)/g;
 const redactSecrets = text => String(text || "").replace(SECRET_RE, "[REDACTED]");
@@ -545,7 +559,7 @@ async function runTerminalTool(ctx, { command, cwd }) {
     const targetCwd = cwd ? path.resolve(process.cwd(), String(cwd)) : process.cwd();
     if (!targetCwd.startsWith(process.cwd()) && !safeOwner(ctx)) return "Invalid cwd.";
     if (RISKY_CMD_RE.test(cmd)) {
-        pendingConfirm.set(`${chatScope(ctx)}:${ctx.senderID}`, { kind: "terminal", command: cmd, cwd: targetCwd, until: Date.now() + 120000 });
+        setPendingConfirmation(`${chatScope(ctx)}:${ctx.senderID}`, { kind: "terminal", command: cmd, cwd: targetCwd, until: Date.now() + 120000 });
         return `Risky terminal command NOT run yet. Ask Josh to reply "confirm" within 2 minutes to execute: ${cmd}`;
     }
     return await execTerminal(cmd, targetCwd);
@@ -627,13 +641,16 @@ async function editServerFileTool(ctx, { filepath, target, replacement }) {
     const resolved = path.resolve(process.cwd(), rel);
     if (path.basename(resolved).startsWith(".env")) return "Blocked: cannot modify .env via chat.";
     if (!await fs.pathExists(resolved)) return `File not found: ${rel}`;
+    const stat = await fs.stat(resolved);
+    if (stat.size > MAX_SERVER_FILE_BYTES) return "Files above 256 KB cannot be edited through chat.";
     const original = await fs.readFile(resolved, "utf8");
     const tgt = String(target || "");
     if (!tgt || !original.includes(tgt)) return `Target text not found in ${rel}. Read the file first for exact text.`;
     const updated = original.replace(tgt, String(replacement ?? ""));
+    if (Buffer.byteLength(updated, "utf8") > MAX_SERVER_FILE_BYTES) return "The edited file would exceed the 256 KB chat limit.";
     const safeArea = rel.startsWith("cache/") || rel.startsWith("scripts/cmds/tmp/");
     if (!safeArea) {
-        pendingConfirm.set(`${chatScope(ctx)}:${ctx.senderID}`, { kind: "write_file", filepath: resolved, rel, content: updated, until: Date.now() + 120000 });
+        setPendingConfirmation(`${chatScope(ctx)}:${ctx.senderID}`, { kind: "write_file", filepath: resolved, rel, content: updated, until: Date.now() + 120000 });
         return `Editing "${rel}" requires confirmation. Ask Josh to reply "confirm" within 2 minutes.`;
     }
     await fs.writeFile(resolved, updated, "utf8");
@@ -646,14 +663,16 @@ async function writeServerFileTool(ctx, { filepath, content }) {
     if (!rel) return "Invalid relative filepath.";
     const resolved = path.resolve(process.cwd(), rel);
     if (path.basename(resolved).startsWith(".env")) return "Blocked: cannot modify .env via chat.";
+    const fileContent = String(content || "");
+    if (Buffer.byteLength(fileContent, "utf8") > MAX_SERVER_FILE_BYTES) return "Files are limited to 256 KB through chat.";
     const safeArea = rel.startsWith("cache/") || rel.startsWith("scripts/cmds/tmp/");
     if (!safeArea) {
-        pendingConfirm.set(`${chatScope(ctx)}:${ctx.senderID}`, { kind: "write_file", filepath: resolved, rel, content: String(content || ""), until: Date.now() + 120000 });
+        setPendingConfirmation(`${chatScope(ctx)}:${ctx.senderID}`, { kind: "write_file", filepath: resolved, rel, content: fileContent, until: Date.now() + 120000 });
         return `Writing to "${rel}" requires confirmation. Ask Josh to reply "confirm" within 2 minutes.`;
     }
     await fs.ensureDir(path.dirname(resolved));
-    await fs.writeFile(resolved, String(content || ""), "utf8");
-    return `Wrote ${rel} (${String(content || "").length} chars).`;
+    await fs.writeFile(resolved, fileContent, "utf8");
+    return `Wrote ${rel} (${fileContent.length} chars).`;
 }
 
 async function httpRequestTool(ctx, { method = "GET", url, headers = {}, body }) {
@@ -681,7 +700,7 @@ async function sendWhatsAppMessageTool(ctx, { to, text }) {
         await ctx.sock.sendMessage(jid, { text: msg });
         return `Sent message to Josh (${jid}).`;
     }
-    pendingConfirm.set(`${chatScope(ctx)}:${ctx.senderID}`, { kind: "send_msg", jid, text: msg, until: Date.now() + 120000 });
+    setPendingConfirmation(`${chatScope(ctx)}:${ctx.senderID}`, { kind: "send_msg", jid, text: msg, until: Date.now() + 120000 });
     return `Sending WhatsApp message to ${jid} requires confirmation. Ask Josh to reply "confirm" within 2 minutes:\n"${msg.slice(0, 300)}"`;
 }
 
@@ -1030,6 +1049,11 @@ const activeGoals = new Map();
 const MAX_ACTIVE_GOALS = 2;
 const lastSeen = new Map();
 const lastNotify = new Map();
+function setBoundedMap(map, key, value, max) {
+    map.delete(key);
+    map.set(key, value);
+    while (map.size > max) map.delete(map.keys().next().value);
+}
 
 function scheduleThread(threadID, queue) {
     if (queue.running || queue.scheduled || !queue.jobs.length) return;
@@ -1408,13 +1432,12 @@ export default {
 
         const key = `${sk}:${senderID}`;
         if (Date.now() - (lastSeen.get(key) || 0) < 1500) return;
-        lastSeen.set(key, Date.now());
-        if (lastSeen.size > 500) lastSeen.delete(lastSeen.keys().next().value);
+        setBoundedMap(lastSeen, key, Date.now(), 500);
 
         // Away mode: give Josh a heads-up now and then (main account only)
         const myNumber = normalizeId(context.sock?.user?.id);
         if (mode.away && !owner && myNumber === global.client.mainNumber && Date.now() - (lastNotify.get(sk) || 0) > 30 * 60 * 1000) {
-            lastNotify.set(sk, Date.now());
+            setBoundedMap(lastNotify, sk, Date.now(), 300);
             notifyOwner(context, `${event.pushName || normalizeId(senderID)} said: ${(text || tag).slice(0, 300)}`).catch(() => {});
         }
 
