@@ -77,7 +77,23 @@ const memoryStore = makeStore("chat_memory.json", { owner: [], threads: {} });
 const settings = settingsStore.data, modes = modesStore.data, history = historyStore.data, chatLog = logStore.data, memory = memoryStore.data;
 
 // Isolate every chat store per connected WhatsApp account so private chats never leak across linked numbers.
-const chatScope = ctx => `${normalizeId(ctx.sock?.user?.id) || "main"}|${ctx.chatJid || ctx.threadID}`;
+const MAX_CHAT_SCOPES = 300;
+function touchScopeStore(store, scope) {
+    if (Object.hasOwn(store, scope)) {
+        const value = store[scope];
+        delete store[scope];
+        store[scope] = value;
+    }
+    while (Object.keys(store).length > MAX_CHAT_SCOPES) {
+        delete store[Object.keys(store)[0]];
+    }
+}
+const chatScope = ctx => {
+    const scope = `${normalizeId(ctx.sock?.user?.id) || "main"}|${ctx.chatJid || ctx.threadID}`;
+    for (const store of [settings, modes, history, chatLog]) touchScopeStore(store, scope);
+    touchScopeStore(memory.threads ||= {}, scope);
+    return scope;
+};
 
 const getHistory = id => history[id] || [];
 function remember(id, role, content) {
@@ -141,12 +157,21 @@ function recentLines(thread, maxLines = 30, maxChars = 2600) {
 /*  Names, chat recognition                                             */
 /* ------------------------------------------------------------------ */
 const groupCache = new Map();
+const MAX_GROUP_CACHE = 300;
+function cacheGroup(jid, value) {
+    groupCache.delete(jid);
+    groupCache.set(jid, value);
+    while (groupCache.size > MAX_GROUP_CACHE) groupCache.delete(groupCache.keys().next().value);
+}
 async function groupInfo(sock, jid) {
     const hit = groupCache.get(jid);
-    if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.meta;
+    if (hit && Date.now() - hit.at < 10 * 60 * 1000) {
+        cacheGroup(jid, hit);
+        return hit.meta;
+    }
     try {
         const meta = await sock.groupMetadata(jid);
-        groupCache.set(jid, { at: Date.now(), meta });
+        cacheGroup(jid, { at: Date.now(), meta });
         return meta;
     } catch (error) {
         return hit?.meta || null;
