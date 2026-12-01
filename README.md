@@ -10,10 +10,10 @@
 - **Virtual economy:** balances, daily rewards, jobs, transfers, inventories, a shop, auctions and rankings.
 - **Near AGI (`!chat`):** Groq-powered AI assistant with multi-step autonomous planning, self-healing, persistent memory, Troy voice-note explanations (`!say` / chat), web & deep research (`!research`), code/project zip builder, server terminal & file tools, and n8n-style automations (`!n8n`, `POST /webhook/:id`).
 - **Security & Diagnostics (`!sec`):** Authorized HTTP header audit, DNS/TLS inspection, port checks, hashing, and the 2026 Ethical Hacking Roadmap.
-- **Utilities:** translation, website monitoring, runtime statistics, full server terminal (`!shell`), backups (`!backup`), deploys (`!deploy`), and code execution tools (`!eval`, `!run`).
+- **Utilities:** translation, website monitoring, runtime statistics, full server terminal (`!shell`), backups (`!backup`), deploys (`!deploy`), and code execution tools (`!eval`, `!run` through the listed Wandbox compilers).
 - **Account management:** linked-account controls, access roles and owner-only configuration.
 
-Some features use external services and may require personal API keys or depend on service availability.
+AI features use Groq and require your own `GROQ_API_KEY` in `.env`; the repository does not contain shared API keys. `!run` submits code to Wandbox’s public compiler service, so do not send private source code, passwords or API keys. Service availability and supported languages depend on the provider.
 
 ## Quiet command handling
 
