@@ -3,7 +3,7 @@ import axios from "axios";
 import fs from "fs-extra";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { listModels, groqKey } from "./ai.js";
+import { listModels, groqKey, withGroqSlot } from "./ai.js";
 
 const GROQ_BASE = "https://api.groq.com/openai/v1";
 export const VOICES = ["autumn", "diana", "hannah", "austin", "daniel", "troy"];
@@ -58,9 +58,9 @@ export async function buildVoiceNote(text, { voice } = {}) {
     const wavs = [];
     for (const piece of splitForTts(spoken)) {
         try {
-            const { data } = await axios.post(`${GROQ_BASE}/audio/speech`,
+            const { data } = await withGroqSlot(() => axios.post(`${GROQ_BASE}/audio/speech`,
                 { model, input: piece, voice: chosen, response_format: "wav" },
-                { headers: { Authorization: `Bearer ${groqKey()}`, "Content-Type": "application/json" }, responseType: "arraybuffer", timeout: 60000 });
+                { headers: { Authorization: `Bearer ${groqKey()}`, "Content-Type": "application/json" }, responseType: "arraybuffer", timeout: 60000 }));
             wavs.push(Buffer.from(data));
         } catch (error) {
             let detail = error.message;
