@@ -97,6 +97,7 @@ export default {
                 "!chat on | !chat goal <task> — Near AGI",
                 "!build <name> | <brief> — v0/Lovable zip",
                 "!research <query> — Deep Google research",
+                "!tutor <topic> — Beginner lesson with an SVG diagram",
                 "!sec | !n8n | !shell — Security, flows, terminal",
                 "",
                 "✨ Only your permitted modules are shown."
