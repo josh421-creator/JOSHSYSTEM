@@ -904,7 +904,7 @@ function relevantChatLines(entry, query, limit = 6) {
     const old = (Array.isArray(entry?.msgs) ? entry.msgs : []).slice(0, -30);
     if (!old.length) return "";
     const candidates = old.map(item => "[" + clock(item.ts) + "] " + item.n + ": " + item.t);
-    return selectRelevantFacts(candidates, query, limit).join("\\n").slice(0, 1400);
+    return selectRelevantFacts(candidates, query, limit).join("\n").slice(0, 1400);
 }
 
 async function systemPrompt(ctx, { owner, away }, query = "") {
