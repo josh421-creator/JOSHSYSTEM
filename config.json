@@ -6,8 +6,7 @@
   "PORT": 7030,
   "autoload": true,
   "keys": {
-    "pastebin": "",
-    "IMGBB": ""
+    "pastebin": ""
   },
   "unloadedCmds": [],
   "botname": "Josh System",
