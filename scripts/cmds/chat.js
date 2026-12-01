@@ -868,6 +868,8 @@ function saveGoalRecord(job, status) {
         status,
         step: Math.max(0, Math.floor(Number(job.step) || 0)),
         checkpoint: String(job.checkpoint || "").slice(0, 3200),
+        result: String(job.result || "").slice(0, 2600),
+        evidence: (Array.isArray(job.evidence) ? job.evidence : []).map(item => String(item || "").slice(0, 160)).slice(0, 4),
         updatedAt: Date.now()
     };
     const items = goalStore.data.items;
@@ -886,10 +888,14 @@ function listTasksTool(ctx) {
     const interrupted = goalStore.data.items
         .filter(item => item.status === "interrupted" && item.scope === scope)
         .map(item => "interrupted goal " + item.id + " | " + item.label + " | saved at step " + item.step + " | resume with !chat resume " + item.id);
+    const completed = goalStore.data.items
+        .filter(item => item.status === "completed" && item.scope === scope)
+        .slice(-2)
+        .map(item => "completed goal " + item.id + " | " + item.label + (item.result ? " | " + String(item.result).replace(/\s+/g, " ").slice(0, 220) : ""));
     const tasks = autoStore.data.tasks
         .filter(t => t.threadID === ctx.threadID)
         .map(t => `${t.id} | ${t.label} | ${t.cron_expr ? `cron: ${t.cron_expr}` : `at ${clock(t.runAt)}`} | ${t.action}`);
-    return [...goals, ...interrupted, ...tasks].join("\n") || "No active goals or scheduled tasks in this chat.";
+    return [...goals, ...interrupted, ...completed, ...tasks].join("\n") || "No active goals or scheduled tasks in this chat.";
 }
 
 function cancelGoalTool(ctx, id) {
@@ -933,6 +939,8 @@ async function launchBackgroundGoal({ context, event, message, owner, task, reco
         maxSteps,
         goalMode: true,
         checkpoint: record?.checkpoint || "",
+        result: "",
+        evidence: [],
         cancelRequested: false,
         onCheckpoint: async ({ step, checkpoint }) => {
             job.step = step;
@@ -1255,13 +1263,16 @@ async function agent(ctx, userContent, withImage, flags, maxSteps = 12, control 
         } else if (finishCalls.length === 1 && control?.goalMode) {
             let args = {};
             try { args = JSON.parse(finishCalls[0].function?.arguments || "{}"); } catch (error) {}
-            const summary = String(args.summary || "").trim().slice(0, 2200);
-            const evidence = Array.isArray(args.evidence) ? args.evidence.map(item => String(item || "").trim().slice(0, 240)).filter(Boolean).slice(0, 6) : [];
+            const summary = String(args.summary || "").trim().slice(0, 1400);
+            const evidence = Array.isArray(args.evidence) ? args.evidence.map(item => String(item || "").trim().slice(0, 160)).filter(Boolean).slice(0, 4) : [];
             if (!summary || !evidence.length) {
                 roundMessages.push({ role: "tool", tool_call_id: finishCalls[0].id, content: "To complete a goal, provide a summary and at least one concrete evidence item observed from tool results." });
                 roundSummaries.push("finish_goal: rejected because summary or evidence was missing");
             } else {
-                return summary + "\n\nEvidence:\n• " + evidence.join("\n• ");
+                const result = summary + "\n\nEvidence:\n• " + evidence.join("\n• ");
+                control.result = result;
+                control.evidence = evidence;
+                return result;
             }
         } else {
             for (const call of boundedCalls) {
@@ -1524,7 +1535,7 @@ export default {
         category: "ai",
         role: 0,
         cooldown: 2,
-        usage: "!chat <message> | goal <task> | tasks | resume <id> | cancel <id> | on | off | watch on|off | away on|off | recap | memory | forget | reset | status"
+        usage: "!chat <message> | goal <task> | tasks | result <id> | resume <id> | cancel <id> | on | off | watch on|off | away on|off | recap | memory | forget | reset | status"
     },
 
     onLoad: async function ({ sock }) {
@@ -1624,6 +1635,20 @@ export default {
             return message.reply(`🎯 *Background Goals*\n\n${listTasksTool(context)}`);
         }
 
+        if (sub === "result") {
+            const goalId = String(args[1] || "").trim().slice(0, 40);
+            if (!goalId) return message.reply("Usage: !chat result <goal-id>");
+            const record = goalStore.data.items.find(item => item.id === goalId && item.scope === chatScope(context));
+            if (!record) return message.reply("No saved goal with that ID was found in this chat.");
+            if (record.senderID !== String(context.senderID || "") && !owner) {
+                return message.reply("Only the person who started this goal or Josh can view its result.");
+            }
+            if (record.status !== "completed" || !record.result) {
+                return message.reply("That goal has no completed result yet. Check *!chat tasks* or resume it if it was interrupted.");
+            }
+            return message.reply("🎯 *Goal Result* · " + goalId + "\n\n" + record.result);
+        }
+
         if (sub === "resume") {
             const goalId = String(args[1] || "").trim().slice(0, 40);
             if (!goalId) return message.reply("Usage: !chat resume <goal-id>");
@@ -1678,7 +1703,7 @@ export default {
                 `• *!chat <message>* → talk to me directly\n` +
                 `• Reply to a photo / document / voice note with *!chat <question>*\n` +
                 `• Ask me to build a website, draw, send a voice note, or run any bot command\n` +
-                `• *!chat recap* · *!chat tasks* · *!chat goal <task>* · *!chat resume <id>* · *!chat cancel <id>*\n` +
+                `• *!chat recap* · *!chat tasks* · *!chat goal <task>* · *!chat result <id>* · *!chat resume <id>* · *!chat cancel <id>*\n` +
                 `• Owner: *!chat watch on|off* · *!chat away on|off*`
             );
         }
