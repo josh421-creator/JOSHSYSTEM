@@ -6,6 +6,7 @@ import db, { getGroupData, getTable, getUserData, saveTable, dataCache } from ".
 import { authorize, isAccountAdmin, normalizeId, senderIds, identityJids, expandIdentity, rank, groupAdmin } from "../utils/access.js";
 import { chatEnabled, banned, levels, policy, savePolicy } from "../utils/policy.js";
 import { injectTarget, resolveTarget, targetContext } from "../utils/targets.js";
+import { antiDeleteEnabled, captureIncoming, findIncoming, waitForMedia, archiveDeleted, sendRecoveredMessage } from "../utils/deleted-messages.js";
 
 function validReply(name, input, data) {
  if(name==="manager"){
@@ -92,20 +93,26 @@ export default async function messageHandler({ font, sock, event, log, proto }) 
   const active=chatEnabled(context);
   const isEnable=command?.config.chatControl&&command.config.name==="on";
   if(!active&&!isEnable)return;
-  const msgCache=(global.client.msgCache||=new Map());
   if(revoked?.id){
-   const saved=msgCache.get(`${myNumber}|${threadID}|${revoked.id}`);
+   if(!antiDeleteEnabled(threadID))return;
+   const saved=findIncoming(myNumber,threadID,revoked.id);
    if(saved){
-    const who=saved.pushName||normalizeId(saved.sender)||"Someone";
-    const body=saved.text?saved.text:(saved.mediaType?`[${saved.mediaType}]`:"[message]");
-    await sock.sendMessage(threadID,{text:`🗑️ *Deleted Message Recovered*\n👤 *From:* ${who}\n💬 *Content:* ${body}`});
+    await waitForMedia(saved,2500);
+    if(archiveDeleted(myNumber,threadID,revoked.id,saved)){
+     try{await sendRecoveredMessage(sock,threadID,saved);}
+     catch(error){log.warn(`Deleted-message recovery failed: ${error.message}`);}
+    }
    }
    return;
   }
-  if(!event.key.fromMe&&event.key.id&&(text||hasMedia)){
-   const mediaType=msg.imageMessage?"Photo":msg.videoMessage?"Video":msg.audioMessage?"Voice note":msg.documentMessage||msg.documentWithCaptionMessage?"Document":msg.stickerMessage?"Sticker":"";
-   msgCache.set(`${myNumber}|${threadID}|${event.key.id}`,{text:text.slice(0,1500),mediaType,sender:senderID,pushName:event.pushName||"",ts:Date.now()});
-   if(msgCache.size>800)msgCache.delete(msgCache.keys().next().value);
+  if(!isCommandText&&!event.key.fromMe&&event.key.id&&(text||hasMedia)&&antiDeleteEnabled(threadID)){
+   captureIncoming({
+    account:myNumber,
+    chat:threadID,
+    event:{key:event.key,message:msg},
+    sender:senderID,
+    name:event.pushName
+   });
   }
   if(command?.config.chatControl){
    if(!await authorize(command,context))return;
