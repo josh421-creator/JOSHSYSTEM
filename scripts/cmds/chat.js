@@ -19,6 +19,7 @@ import fs from "fs-extra";
 import path from "node:path";
 import os from "node:os";
 import { spawn } from "node:child_process";
+import { opendir } from "node:fs/promises";
 import cron from "node-cron";
 import AdmZip from "adm-zip";
 import {
@@ -394,11 +395,32 @@ const MIME = { txt: "text/plain", md: "text/markdown", csv: "text/csv", json: "a
 const MAX_SERVER_FILE_BYTES = 256 * 1024;
 
 function safeRelPath(p) {
-    const clean = String(p || "").replace(/\\/g, "/").replace(/^[a-zA-Z]:/, "").replace(/^\/+/, "").trim();
+    const clean = String(p || "").replace(/\\/g, "/").trim();
+    if (!clean || clean.startsWith("/") || /^[a-zA-Z]:/.test(clean)) return null;
     const parts = clean.split("/").filter(Boolean);
     if (!parts.length || parts.some(x => x === ".." || x === ".")) return null;
     const joined = parts.join("/");
     return joined.length > 140 ? null : joined;
+}
+async function resolveProjectPath(filepath, { allowMissing = false } = {}) {
+    const relativePath = safeRelPath(filepath);
+    if (!relativePath) return null;
+    const root = await fs.realpath(process.cwd());
+    const target = path.resolve(root, relativePath);
+    const relative = path.relative(root, target);
+    if (relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) return null;
+
+    let current = root;
+    for (const part of relative.split(path.sep)) {
+        current = path.join(current, part);
+        try {
+            if ((await fs.lstat(current)).isSymbolicLink()) return null;
+        } catch (error) {
+            if (allowMissing && error.code === "ENOENT") return target;
+            return null;
+        }
+    }
+    return target;
 }
 const slug = s => String(s || "project").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "project";
 
@@ -525,6 +547,7 @@ const stripAnsi = text => String(text || "").replace(/\x1B\[[0-9;]*[a-zA-Z]/g, "
 
 const BLOCKED_CMD_RE = /(rm\s+-rf\s+\/(\s|$)|mkfs\.|:\(\)\{|dd\s+if=|>\s*\/dev\/sd|shutdown\b|reboot\b|poweroff\b)/i;
 const RISKY_CMD_RE = /\b(rm\s+-rf|git\s+push\s+--force|git\s+reset\s+--hard|kill\s+-9|docker\s+rm|npm\s+uninstall|del\s+\/s)\b/i;
+const SAFE_TERMINAL_READ_RE = /^(?:pwd|whoami|date|uptime|free(?: -h)?|df(?: -h)?|node --version|npm --version|git status(?: --short| --branch| --short --branch)?|git diff --stat)$/i;
 
 async function execTerminal(command, cwd) {
     return new Promise((resolve) => {
@@ -556,11 +579,12 @@ async function runTerminalTool(ctx, { command, cwd }) {
     const cmd = String(command || "").trim();
     if (!cmd) return "No command provided.";
     if (BLOCKED_CMD_RE.test(cmd)) return "Blocked: catastrophic system command.";
-    const targetCwd = cwd ? path.resolve(process.cwd(), String(cwd)) : process.cwd();
-    if (!targetCwd.startsWith(process.cwd()) && !safeOwner(ctx)) return "Invalid cwd.";
-    if (RISKY_CMD_RE.test(cmd)) {
+    const targetCwd = !cwd || String(cwd).trim() === "." ? await fs.realpath(process.cwd()) : await resolveProjectPath(cwd);
+    const cwdStat = targetCwd ? await fs.stat(targetCwd).catch(() => null) : null;
+    if (!cwdStat?.isDirectory()) return "Working directory must stay inside the project.";
+    if (RISKY_CMD_RE.test(cmd) || !SAFE_TERMINAL_READ_RE.test(cmd)) {
         setPendingConfirmation(`${chatScope(ctx)}:${ctx.senderID}`, { kind: "terminal", command: cmd, cwd: targetCwd, until: Date.now() + 120000 });
-        return `Risky terminal command NOT run yet. Ask Josh to reply "confirm" within 2 minutes to execute: ${cmd}`;
+        return `Terminal command NOT run yet. Ask Josh to reply "confirm" within 2 minutes to execute: ${cmd}`;
     }
     return await execTerminal(cmd, targetCwd);
 }
