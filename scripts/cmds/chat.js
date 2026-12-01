@@ -112,12 +112,10 @@ const compacting = new Set();
 
 // Clamp old files too: per-request limits alone do not bound data loaded from prior versions.
 function trimScopeKeys(store) {
-    let changed = false;
-    while (Object.keys(store).length > MAX_CHAT_SCOPES) {
-        delete store[Object.keys(store)[0]];
-        changed = true;
-    }
-    return changed;
+    const keys = Object.keys(store);
+    const excess = Math.max(0, keys.length - MAX_CHAT_SCOPES);
+    for (let i = 0; i < excess; i++) delete store[keys[i]];
+    return excess > 0;
 }
 function normalizeHistory(list) {
     if (!Array.isArray(list)) return [];
@@ -143,7 +141,7 @@ for (const [scope, entry] of Object.entries(chatLog)) {
         summary: String(entry?.summary || "").slice(-1800),
         msgs: (Array.isArray(entry?.msgs) ? entry.msgs : []).slice(-LOG_MAX).map(item => ({
             n: String(item?.n || "User").slice(0, 80),
-            t: String(item?.t || "").replace(/\\s+/g, " ").trim().slice(0, 300),
+            t: String(item?.t || "").replace(/\s+/g, " ").trim().slice(0, 300),
             ts: Number(item?.ts) || 0,
             b: item?.b ? 1 : 0
         }))
@@ -902,6 +900,13 @@ function selectRelevantFacts(facts, query, limit = 24) {
     return [...chosen.entries()].sort((a, b) => a[0] - b[0]).map(([, fact]) => fact);
 }
 
+function relevantChatLines(entry, query, limit = 6) {
+    const old = (Array.isArray(entry?.msgs) ? entry.msgs : []).slice(0, -30);
+    if (!old.length) return "";
+    const candidates = old.map(item => "[" + clock(item.ts) + "] " + item.n + ": " + item.t);
+    return selectRelevantFacts(candidates, query, limit).join("\\n").slice(0, 1400);
+}
+
 async function systemPrompt(ctx, { owner, away }, query = "") {
     const now = new Date();
     const stamp = now.toLocaleString("en-GB", { timeZone: TZ, dateStyle: "full", timeStyle: "short" });
@@ -909,6 +914,10 @@ async function systemPrompt(ctx, { owner, away }, query = "") {
     const sk = chatScope(ctx);
     const entry = chatLog[sk];
     const facts = selectRelevantFacts([...(owner ? memory.owner : []), ...(memory.threads[sk] || [])], query);
+    const earlierSummary = entry?.summary
+        ? selectRelevantFacts(entry.summary.split(/(?<=[.!?])\s+/), query, 8).join(" ")
+        : "";
+    const matching = relevantChatLines(entry, query);
     const recent = recentLines(sk);
 
     const parts = [
@@ -928,7 +937,7 @@ async function systemPrompt(ctx, { owner, away }, query = "") {
 Now: ${stamp} (${TZ}). Chat: ${where}. Speaking: ${speakerName(ctx, owner)}${owner ? " (that's Josh himself, your boss. Be extra natural with him, like a close friend who knows his whole situation)." : "."}${ctx.threadID.endsWith("@g.us") ? " In groups, each message starts with [Name]." : ""}`,
 owner ? PRIVATE_BIO : `ABOUT JOSH (public info only)\n${PUBLIC_BIO}\nNever reveal anything private about Josh (finances, plans, his personal life, how his projects work inside, numbers) to anyone but Josh. If asked, say it's not yours to share.`,
 facts.length ? `THINGS YOU REMEMBER\n${facts.map(f => "- " + f).join("\n")}` : "",
-(entry?.summary || recent) ? `THIS CHAT SO FAR (you can see everything said here; use it for context, inside jokes, who's who, and to pick up where things were left. Don't quote it back.)\n${entry?.summary ? "Earlier: " + entry.summary + "\n" : ""}${recent ? "Recent:\n" + recent : ""}` : "",
+        (earlierSummary || matching || recent) ? `THIS CHAT SO FAR (use this chat history for context and do not quote it back.)\n${earlierSummary ? "Earlier summary:\n" + earlierSummary + "\n" : ""}${matching ? "Earlier matching messages:\n" + matching + "\n" : ""}${recent ? "Recent:\n" + recent : ""}` : "",
 away ? `AWAY MODE: Josh is away and you're covering this chat for him. Reply naturally and keep the conversation going. You are Josh's assistant, not Josh: if asked "is this Josh?" say you're his assistant and he'll be back. Never make plans, promises, commitments, or share money or private details on his behalf; say you'll pass it on and use notify_owner for anything important or time-sensitive.` : "",
 `TOOLS & AGI AUTONOMY:
 - web_search / deep_research / read_webpage for current info and multi-source Google/web research; create_project to build a website/app/game and zip it; create_file; generate_image.
