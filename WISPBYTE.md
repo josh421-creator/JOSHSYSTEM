@@ -1,0 +1,32 @@
+# Deploying Josh System on Wispbyte
+
+## Runtime and startup
+
+1. Create a Node.js server in Wispbyte and select Node.js 22 or newer. The repository declares `node >=22.0.0` in `package.json`.
+2. Upload the repository files, including `package.json` and `package-lock.json`.
+3. Set the Startup command to `npm start`. That runs `index.js`, which starts and supervises `josh.js`.
+4. Let the Node package manager install the dependencies from `package.json`. If you need to add packages, use the Startup panel or update the repository's package manifest.
+5. Start the server from Console and follow the pairing instructions in its logs.
+
+Wispbyte's Startup panel lets you choose the Docker runtime, set the startup command, add packages, and enter environment variables. See the [Startup Settings guide](https://wispbyte.com/kb/startup-settings) and [Getting Started](https://wispbyte.com/kb/getting-started).
+
+## Set secrets in Wispbyte
+
+Add these values in Startup → environment variables, or use a private `.env` file on the server:
+
+- `GROQ_API_KEY`: required for Groq-powered AI features.
+- `OWNER_NUMBER`: the owner's WhatsApp number, with country code.
+- `PAIRING_NUMBER`: the number to pair when the bot asks for pairing.
+- Other optional settings from `.env.example`, as needed.
+
+Never commit a real `.env` file or paste API keys into chat, logs, or public issues. The repository's `.gitignore` excludes `.env`. The bot does not include a shared Groq key; you need your own key and are subject to Groq's current quota and terms.
+
+## Keeping memory and usage bounded
+
+Chat history and saved facts have fixed caps. Interactive AI work uses at most two concurrent turns, retains at most eight active or queued turns globally, and accepts at most three turns per chat. It returns a busy response when those limits are reached. Background goals are separately limited to two concurrent goals. These caps keep bursts of messages from creating unlimited queues on a small server.
+
+Wispbyte's free account guidance currently says to sign in to the client panel at least once every two weeks to keep a free server running; check its current [Getting Started guide](https://wispbyte.com/kb/getting-started) for any policy changes.
+
+## Code execution and privacy
+
+`!run` sends source code and stdin to the public Wandbox compiler service. It requires no paid compiler API key, but code is sent outside your server. Do not submit private source, passwords, API keys, or personal data. The available languages are the compilers Wandbox lists at runtime; the bot does not bundle an interpreter/compiler for every language.
