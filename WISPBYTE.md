@@ -39,7 +39,7 @@ Background goal checkpoints are stored locally in `cache/chat_goals.json` (up to
 
 ## Media downloads
 
-Media downloads use the open-source [yt-dlp](https://github.com/yt-dlp/yt-dlp) client locally and contact the selected source platform directly. No media-conversion API key is required. On first use, the bot downloads the client from its official GitHub release into `cache/bin/`; keep `cache/` on persistent storage to avoid downloading it again after a rebuild. Optional `YTDLP_COOKIES` and `YTDLP_PROXY` settings are only needed for sources that block the server or require login. Avoid sharing private cookies.
+Media downloads use the open-source [yt-dlp](https://github.com/yt-dlp/yt-dlp) client locally and contact the selected source platform directly. No media-conversion API key is required. On first use, the bot reads the official GitHub release metadata, downloads the matching client into `cache/bin/`, and verifies GitHub's published SHA-256 digest before installing it. Keep `cache/` on persistent storage to avoid downloading it again after a rebuild. Media URLs must use HTTP(S) and resolve to public IP addresses. Optional `YTDLP_COOKIES` and `YTDLP_PROXY` settings are only needed for sources that block the server or require login. Avoid sharing private cookies.
 
 ## Code execution and privacy
 
