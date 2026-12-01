@@ -29,4 +29,4 @@ Wispbyte's free account guidance currently says to sign in to the client panel a
 
 ## Code execution and privacy
 
-`!run` sends source code and stdin to the public Wandbox compiler service. It requires no paid compiler API key, but code is sent outside your server. Do not submit private source, passwords, API keys, or personal data. The available languages are the compilers Wandbox lists at runtime; the bot does not bundle an interpreter/compiler for every language.
+`!run` sends source code and stdin to the public Wandbox compiler service. It requires no paid compiler API key, but code is sent outside your server. The runner allows one active compile and three waiting; excess requests receive a busy response, and simultaneous compiler-list refreshes share one request. Do not submit private source, passwords, API keys, or personal data. The available languages are the compilers Wandbox lists at runtime; the bot does not bundle an interpreter/compiler for every language.
