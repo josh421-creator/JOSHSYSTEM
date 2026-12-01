@@ -187,7 +187,7 @@ export default {
     "!sec ssl <domain>         TLS certificate audit",
     "!sec ports <host>         Scan common TCP ports (own/lab host)",
     "!sec phone <number>       Phone E.164 / country / carrier lookup",
-    "!sec ip <ip|domain>       Open-source IP & ISP geolocation",
+    "!sec ip <ip|domain>       Open-source approximate IP region lookup; not device tracking",
     "!sec inspect <url>        Inspect website tech stack & public APIs",
     "!sec hash <algo> <text>   Compute SHA-256 / SHA-512 / MD5"
    ], "Josh System · Security"));
