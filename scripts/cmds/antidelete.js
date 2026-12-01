@@ -1,4 +1,5 @@
-import { antiDeleteEnabled, setAntiDelete } from "../../utils/deleted-messages.js";
+import { setAntiDelete } from "../../utils/deleted-messages.js";
+import { normalizeId } from "../../utils/access.js";
 
 export default {
     config: {
@@ -11,10 +12,11 @@ export default {
         cooldown: 5
     },
 
-    async onRun({ threadID, args, message }) {
+    async onRun({ sock, threadID, args, message }) {
+        const account = normalizeId(sock.user.id);
         const action = String(args[0] || "").toLowerCase();
         if (action === "on") {
-            setAntiDelete(threadID, true);
+            setAntiDelete(account, threadID, true);
             return message.reply([
                 "✅ Deleted-message recovery is ON for this group.",
                 "For new messages, Josh System may temporarily cache text and eligible media in RAM. A deletion can be re-sent automatically.",
@@ -23,7 +25,7 @@ export default {
             ].join("\n"));
         }
         if (action === "off") {
-            setAntiDelete(threadID, false);
+            setAntiDelete(account, threadID, false);
             return message.reply("✅ Deleted-message recovery is OFF. Its cached messages and media for this group were cleared from RAM.");
         }
         return message.reply("Usage: !antidelete on|off. A group admin must enable it in the group.");
