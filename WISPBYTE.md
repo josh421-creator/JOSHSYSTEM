@@ -30,7 +30,7 @@ Wispbyte's free account guidance currently says to sign in to the client panel a
 
 ## Recovering goals after a restart
 
-Background goal checkpoints are stored locally in `cache/chat_goals.json` (up to 20 recent goals). Keep the `cache/` directory on persistent server storage and include it in backups if you want checkpoints to survive a rebuild or data reset. After the bot reconnects, use `!chat tasks` to find an interrupted goal and `!chat resume <goal-id>` to continue it. Resuming is explicit because a restart can happen after an action completed but before its checkpoint was written; the agent is instructed to inspect the current state before continuing.
+Background goal checkpoints are stored locally in `cache/chat_goals.json` (up to 20 recent goals). Keep the `cache/` directory on persistent server storage and include it in backups if you want checkpoints to survive a rebuild or data reset. After the bot reconnects, use `!chat tasks` to find interrupted goals or recent completions, `!chat resume <goal-id>` to continue an interrupted goal, and `!chat result <goal-id>` to retrieve a completed result and its evidence. Resuming is explicit because a restart can happen after an action completed but before its checkpoint was written; the agent is instructed to inspect the current state before continuing.
 
 ## IP lookup privacy
 
