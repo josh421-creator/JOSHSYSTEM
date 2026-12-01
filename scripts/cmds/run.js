@@ -1,13 +1,46 @@
 import axios from "axios";
+import fs from "fs-extra";
+import path from "node:path";
 import { panel } from "../../utils/menu.js";
 
 const API = "https://wandbox.org/api";
+const COMPILER_CACHE_FILE = path.join(process.cwd(), "cache", "wandbox-compilers.json");
+const COMPILER_CACHE_TTL = 10 * 60 * 1000;
+const COMPILER_CACHE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
+const MAX_COMPILER_CACHE_BYTES = 1024 * 1024;
+
+function normalizeCompilers(items) {
+    if (!Array.isArray(items)) return [];
+    return items.slice(0, 5000).filter(item =>
+        item && typeof item.name === "string" && typeof item.language === "string"
+    ).map(item => ({
+        name: item.name.slice(0, 120),
+        language: item.language.slice(0, 80)
+    }));
+}
+
+function readCompilerCache() {
+    try {
+        const raw = fs.readFileSync(COMPILER_CACHE_FILE, "utf8");
+        if (Buffer.byteLength(raw, "utf8") > MAX_COMPILER_CACHE_BYTES) return { at: 0, data: null };
+        const saved = JSON.parse(raw);
+        const at = Number(saved?.at);
+        const data = normalizeCompilers(saved?.data);
+        if (!Number.isFinite(at) || at <= 0 || Date.now() - at > COMPILER_CACHE_MAX_AGE || !data.length) {
+            return { at: 0, data: null };
+        }
+        return { at, data };
+    } catch {
+        return { at: 0, data: null };
+    }
+}
 const MAX_CODE = 12000;
 const MAX_INPUT = 4000;
 const MAX_OUTPUT = 3600;
 const MAX_WAITING_COMPILES = 3;
-let compilerCache = { at: 0, data: null };
+let compilerCache = readCompilerCache();
 let compilerFetch = null;
+let compilerRetryAt = 0;
 let activeCompiles = 0;
 const compileQueue = [];
 
@@ -23,14 +56,31 @@ const normalize = value => {
 };
 
 async function getCompilers() {
-    if (compilerCache.data && Date.now() - compilerCache.at < 10 * 60 * 1000) return compilerCache.data;
+    if (compilerCache.data && Date.now() - compilerCache.at < COMPILER_CACHE_TTL) return compilerCache.data;
     if (compilerFetch) return compilerFetch;
+    if (compilerRetryAt > Date.now()) {
+        if (compilerCache.data && Date.now() - compilerCache.at <= COMPILER_CACHE_MAX_AGE) return compilerCache.data;
+        throw new Error("Compiler list was unavailable.");
+    }
 
     compilerFetch = (async () => {
-        const response = await axios.get(`${API}/list.json`, { timeout: 8000, maxContentLength: 2_000_000 });
-        if (!Array.isArray(response.data)) throw new Error("Compiler list was unavailable.");
-        compilerCache = { at: Date.now(), data: response.data };
-        return compilerCache.data;
+        try {
+            const response = await axios.get(`${API}/list.json`, { timeout: 8000, maxContentLength: 2_000_000 });
+            const data = normalizeCompilers(response.data);
+            if (!data.length) throw new Error("Compiler list was unavailable.");
+            const at = Date.now();
+            compilerCache = { at, data };
+            compilerRetryAt = 0;
+            const raw = JSON.stringify({ at, data });
+            if (Buffer.byteLength(raw, "utf8") <= MAX_COMPILER_CACHE_BYTES) {
+                fs.outputFile(COMPILER_CACHE_FILE, raw).catch(() => {});
+            }
+            return data;
+        } catch (error) {
+            compilerRetryAt = Date.now() + 60_000;
+            if (compilerCache.data && Date.now() - compilerCache.at <= COMPILER_CACHE_MAX_AGE) return compilerCache.data;
+            throw error;
+        }
     })();
     try { return await compilerFetch; }
     finally { compilerFetch = null; }
