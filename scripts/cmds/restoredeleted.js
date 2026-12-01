@@ -1,4 +1,5 @@
 import { listDeleted, sendRecoveredMessage } from "../../utils/deleted-messages.js";
+import { normalizeId } from "../../utils/access.js";
 
 export default {
     config: {
@@ -12,7 +13,8 @@ export default {
     },
 
     async onRun({ sock, threadID, message }) {
-        const entries = listDeleted(threadID, 10);
+        const account = normalizeId(sock.user.id);
+        const entries = listDeleted(account, threadID, 10);
         if (!entries.length) {
             return message.reply("There are no retained deletions for this group. Recovery stores only the latest 10 deletions for up to 24 hours while !antidelete is on.");
         }
