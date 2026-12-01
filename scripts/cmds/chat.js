@@ -1362,16 +1362,25 @@ export default {
                 activeGoals.delete(goalKey);
                 throw error;
             }
-            (async () => {
+            const queuedGoal = enqueue(goalKey, async () => {
                 try {
                     const out = await agent(context, `[AUTONOMOUS GOAL — complete every step thoroughly using tools, self-heal on errors, and deliver the final result]: ${goalText}`, false, { owner, away: false }, 16, job);
                     if (out) await sendText(context.sock, threadID, `🎯 *Goal Complete*\n\n${out}`, event);
                 } catch (e) {
-                    await sendText(context.sock, threadID, job.cancelRequested ? `🛑 *Goal Cancelled*\n\n${job.id} stopped after the current request finished.` : `⚠️ *Goal Stopped:* ${String(e.message).slice(0, 250)}`, event);
+                    try {
+                        await sendText(context.sock, threadID, job.cancelRequested ? `🛑 *Goal Cancelled*\n\n${job.id} stopped after the current request finished.` : `⚠️ *Goal Stopped:* ${String(e.message).slice(0, 250)}`, event);
+                    } catch (deliveryError) {
+                        console.error("[chat] could not deliver goal result:", deliveryError.message);
+                    }
                 } finally {
                     activeGoals.delete(goalKey);
                 }
-            })();
+            });
+            if (!queuedGoal) {
+                activeGoals.delete(goalKey);
+                return message.reply("The AI work queue is full, so this goal wasn't started. Try again when a current task finishes.");
+            }
+            queuedGoal.catch(error => console.error("[chat] goal queue failed:", error.message));
             return;
         }
 
