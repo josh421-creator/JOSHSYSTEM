@@ -2,6 +2,7 @@ import axios from "axios";
 import fs from "fs-extra";
 import path from "node:path";
 import { panel } from "../../utils/menu.js";
+import { findMedia, downloadMedia } from "../../utils/ai.js";
 
 const API = "https://wandbox.org/api";
 const COMPILER_CACHE_FILE = path.join(process.cwd(), "cache", "wandbox-compilers.json");
@@ -35,7 +36,10 @@ function readCompilerCache() {
     }
 }
 const MAX_CODE = 12000;
+const MAX_CODE_BYTES = 48 * 1024;
 const MAX_INPUT = 4000;
+const MAX_INPUT_BYTES = 16 * 1024;
+const SOURCE_FILE_RE = /\\.(txt|c|h|cc|cpp|cxx|hpp|js|mjs|ts|py|go|rs|java|kt|cs|swift|php|rb|sh|lua|pl|sql|r|scala|dart|ex|exs|clj|hs|ml|pas|jl|f|f90|cob|asm)$/i;
 const MAX_OUTPUT = 3600;
 const MAX_WAITING_COMPILES = 3;
 let compilerCache = readCompilerCache();
@@ -198,6 +202,20 @@ export default {
         if (!code.trim() && quoted) {
             code = quoted.conversation || quoted.extendedTextMessage?.text || quoted.imageMessage?.caption || "";
         }
+        if (!code.trim()) {
+            const media = findMedia(event);
+            if (media?.kind === "document" && SOURCE_FILE_RE.test(media.name || "")) {
+                try {
+                    const buffer = await downloadMedia(media, sock, MAX_CODE_BYTES);
+                    if (buffer.includes(0)) {
+                        return sock.sendMessage(chatId, { text: "That source file contains binary data; send a plain-text source file instead." }, { quoted: event });
+                    }
+                    code = buffer.toString("utf8").replace(/^\\uFEFF/, "");
+                } catch (error) {
+                    return sock.sendMessage(chatId, { text: "Could not read that source file: " + String(error.message || "download failed").slice(0, 180) }, { quoted: event });
+                }
+            }
+        }
 
         if (!language || !code.trim()) {
             return sock.sendMessage(chatId, {
@@ -210,11 +228,11 @@ export default {
                 ])
             }, { quoted: event });
         }
-        if (code.length > MAX_CODE) {
-            return sock.sendMessage(chatId, { text: `Code is limited to ${MAX_CODE.toLocaleString()} characters per run.` }, { quoted: event });
+        if (code.length > MAX_CODE || Buffer.byteLength(code, "utf8") > MAX_CODE_BYTES) {
+            return sock.sendMessage(chatId, { text: `Code is limited to ${MAX_CODE.toLocaleString()} characters (and ${MAX_CODE_BYTES.toLocaleString()} bytes) per run.` }, { quoted: event });
         }
-        if (stdin.length > MAX_INPUT) {
-            return sock.sendMessage(chatId, { text: `Input is limited to ${MAX_INPUT.toLocaleString()} characters per run.` }, { quoted: event });
+        if (stdin.length > MAX_INPUT || Buffer.byteLength(stdin, "utf8") > MAX_INPUT_BYTES) {
+            return sock.sendMessage(chatId, { text: `Input is limited to ${MAX_INPUT.toLocaleString()} characters (and ${MAX_INPUT_BYTES.toLocaleString()} bytes) per run.` }, { quoted: event });
         }
 
         try {
@@ -232,7 +250,7 @@ export default {
                 headers: { "Content-Type": "application/json", Accept: "application/json" },
                 timeout: 20000,
                 maxContentLength: 64000,
-                maxBodyLength: MAX_CODE + MAX_INPUT + 2000
+                maxBodyLength: MAX_CODE_BYTES + MAX_INPUT_BYTES + 2000
             }));
 
             const result = response.data || {};
