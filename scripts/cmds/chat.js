@@ -339,9 +339,9 @@ const TOOLS = [
     fn("run_bot_command", "Run ANY bot command effortlessly for the user (e.g. 'weather lusaka', 'tod truth', 'joke', 'sing burna boy last last', 'sec audit ...', 'research ...', 'system'). Call list_bot_commands first if unsure of the name.", { command: str("command name + arguments, no ! prefix") }, ["command"]),
     fn("save_memory", "Save a lasting fact worth remembering (preferences, plans, names, promises, birthdays...). Use scope 'owner' for facts about Josh, 'chat' for facts about this chat/person.", { fact: str("the fact, one short sentence"), scope: { type: "string", enum: ["owner", "chat"] } }, ["fact"]),
     fn("notify_owner", "Send Josh a private heads-up (important message, someone wants him, something he must see).", { note: str("short note") }, ["note"]),
-    fn("schedule_task", "Schedule a one-shot reminder/task (delay_minutes) or recurring n8n-style cron automation (cron, e.g. '0 7 * * *').", {
+    fn("schedule_task", "Schedule a one-shot reminder/task or recurring cron automation. Commands are limited to the read-only !joke, !randomquote, !uptime, and !stats commands.", {
         label: str("short task name"),
-        action: str("message to send or bot command starting with ! (e.g. '!system')"),
+        action: str("message to send, or one allowed read-only command: !joke, !randomquote, !uptime, !stats"),
         delay_minutes: { type: "number", description: "run once after N minutes" },
         cron_expr: str("optional 5-field cron expression for recurring tasks")
     }, ["label", "action"]),
@@ -741,8 +741,16 @@ function scheduleTaskTool(ctx, { label, action, delay_minutes, cron_expr }) {
     const cleanLabel = String(label || "Reminder").slice(0, 60);
     const cleanAction = String(action || "").trim().slice(0, 500);
     if (!cleanAction) return "Action cannot be empty.";
+    if (cleanAction.startsWith("!")) {
+        const [rawName] = cleanAction.slice(1).trim().split(/\s+/);
+        const cmd = global.client.commands.get(rawName?.toLowerCase()) || global.client.aliases.get(rawName?.toLowerCase());
+        if (!cmd || !SAFE_AUTOMATION_COMMANDS.has(cmd.config.name)) {
+            return `That command cannot be scheduled. Use a text reminder or one of: ${[...SAFE_AUTOMATION_COMMANDS].map(name => `!${name}`).join(", ")}.`;
+        }
+    }
     if (cron_expr && !cron.validate(cron_expr)) return `Invalid cron expression "${cron_expr}". Use 5 fields like "0 7 * * *".`;
-    if (!cron_expr && !(Number(delay_minutes) > 0)) return "Provide either delay_minutes (> 0) or cron_expr.";
+    const delay = Number(delay_minutes);
+    if (!cron_expr && (!Number.isFinite(delay) || delay <= 0 || delay > 525600)) return "Use a finite delay from 1 to 525600 minutes, or provide a cron expression.";
     if (autoStore.data.tasks.length >= MAX_SCHEDULED_TASKS) {
         return `Task storage is full (${MAX_SCHEDULED_TASKS} tasks). Cancel an existing task before adding another.`;
     }
@@ -755,7 +763,7 @@ function scheduleTaskTool(ctx, { label, action, delay_minutes, cron_expr }) {
         label: cleanLabel,
         action: cleanAction,
         cron_expr: cron_expr || null,
-        runAt: cron_expr ? null : Date.now() + Number(delay_minutes) * 60000
+        runAt: cron_expr ? null : Date.now() + delay * 60000
     };
     autoStore.data.tasks.push(task);
     autoStore.save(true);
