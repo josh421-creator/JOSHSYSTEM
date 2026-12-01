@@ -327,7 +327,7 @@ export function clearChat(chat, account) {
         if (entry.chat === chat && (!account || entry.account === account)) forgetEntry(key, entry);
     }
     for (const [key, entry] of deleted) {
-        if (entry.chat === chat) forgetEntry(key, entry);
+        if (entry.chat === chat && (!account || entry.account === account)) forgetEntry(key, entry);
     }
     for (const key of [...activeByChat.keys()]) {
         if (account ? key === chatKey(account, chat) : key.endsWith("|" + chat)) activeByChat.delete(key);
