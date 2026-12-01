@@ -969,7 +969,7 @@ async function launchBackgroundGoal({ context, event, message, owner, task, reco
             if (out) {
                 await sendText(context.sock, threadID, "🎯 *Goal Complete*" + String.fromCharCode(10, 10) + out, event);
             } else {
-                await sendText(context.sock, threadID, "⚠️ *Goal paused after 64 steps without a completion record.*" + String.fromCharCode(10) + "Progress is saved. Use !chat tasks then !chat resume " + goalId + " to continue.", event);
+                await sendText(context.sock, threadID, "⚠️ *Goal paused before a completion record.*" + String.fromCharCode(10) + "Progress is saved. Use !chat tasks then !chat resume " + goalId + " to continue.", event);
             }
         } catch (error) {
             const finalStatus = job.cancelRequested ? "cancelled" : job.status === "completed" ? "completed" : "interrupted";
