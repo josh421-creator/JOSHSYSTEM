@@ -1468,7 +1468,7 @@ export default {
         category: "ai",
         role: 0,
         cooldown: 2,
-        usage: "!chat <message> | on | off | watch on|off | away on|off | recap | memory | forget | reset | status"
+        usage: "!chat <message> | goal <task> | tasks | resume <id> | cancel <id> | on | off | watch on|off | away on|off | recap | memory | forget | reset | status"
     },
 
     onLoad: async function ({ sock }) {
@@ -1622,7 +1622,7 @@ export default {
                 `• *!chat <message>* → talk to me directly\n` +
                 `• Reply to a photo / document / voice note with *!chat <question>*\n` +
                 `• Ask me to build a website, draw, send a voice note, or run any bot command\n` +
-                `• *!chat recap* · *memory* · *tasks* · *reset* · *status*\n` +
+                `• *!chat recap* · *!chat tasks* · *!chat goal <task>* · *!chat resume <id>* · *!chat cancel <id>*\n` +
                 `• Owner: *!chat watch on|off* · *!chat away on|off*`
             );
         }
