@@ -38,7 +38,7 @@ function persistSettings() {
         if (loaded && typeof loaded === "object" && !Array.isArray(loaded)) current = loaded;
     } catch {}
     for (const [chat, value] of Object.entries(settings)) {
-        current[chat] = { ...(current[chat] || {}), antiDelete: Boolean(value.antiDelete) };
+        current[chat] = { ...(current[chat] || {}), antiDelete: value.antiDelete };
     }
     settings = current;
     fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
@@ -114,16 +114,19 @@ function findMedia(message) {
     return null;
 }
 
-export function antiDeleteEnabled(chat) {
-    return chat.endsWith("@g.us") && settings[chat]?.antiDelete === true;
+export function antiDeleteEnabled(account, chat) {
+    return chat.endsWith("@g.us") && settings[chat]?.antiDelete?.[account] === true;
 }
 
-export function setAntiDelete(chat, enabled) {
+export function setAntiDelete(account, chat, enabled) {
     if (!chat.endsWith("@g.us")) throw new Error("Deleted-message recovery is available only in groups.");
     settings[chat] ||= {};
-    settings[chat].antiDelete = Boolean(enabled);
+    if (!settings[chat].antiDelete || typeof settings[chat].antiDelete !== "object" || Array.isArray(settings[chat].antiDelete)) {
+        settings[chat].antiDelete = {};
+    }
+    settings[chat].antiDelete[account] = Boolean(enabled);
     persistSettings();
-    if (!enabled) clearChat(chat);
+    if (!enabled) clearChat(chat, account);
 }
 
 function removeActiveKey(key, accountChat) {
@@ -135,7 +138,7 @@ function removeActiveKey(key, accountChat) {
 }
 
 export function captureIncoming({ account, chat, event, sender, name, sock }) {
-    if (!antiDeleteEnabled(chat) || event.key?.fromMe || !event.key?.id) return;
+    if (!antiDeleteEnabled(account, chat) || event.key?.fromMe || !event.key?.id) return;
     prune();
     const key = messageKey(account, chat, event.key.id);
     const media = findMedia(event.message);
@@ -207,7 +210,7 @@ async function drainMediaQueue() {
         while (mediaQueue.length) {
             const task = mediaQueue.shift();
             try {
-                if (!retained.has(task.entry) || !antiDeleteEnabled(task.entry.chat)) continue;
+                if (!retained.has(task.entry) || !antiDeleteEnabled(task.entry.account, task.entry.chat)) continue;
                 let downloadMediaMessage;
                 try {
                     downloadMediaMessage = (await import("baileys")).downloadMediaMessage;
@@ -262,7 +265,7 @@ function removeDeletedKey(key, accountChat) {
 }
 
 export function archiveDeleted(account, chat, id, entry) {
-    if (!entry || !antiDeleteEnabled(chat)) return false;
+    if (!entry || !antiDeleteEnabled(account, chat)) return false;
     const key = messageKey(account, chat, id);
     if (active.get(key) === entry) {
         active.delete(key);
@@ -298,33 +301,33 @@ export function findIncoming(account, chat, id) {
     return active.get(messageKey(account, chat, id)) || null;
 }
 
-export function listDeleted(chat, limit = 10) {
+export function listDeleted(account, chat, limit = 10) {
     prune();
     const entries = [];
     for (const entry of deleted.values()) {
-        if (entry.chat === chat) entries.push(entry);
+        if (entry.account === account && entry.chat === chat) entries.push(entry);
     }
     return entries.slice(-Math.min(10, Math.max(0, limit))).reverse();
 }
 
-export function clearChat(chat) {
+export function clearChat(chat, account) {
     for (let i = mediaQueue.length - 1; i >= 0; i--) {
-        if (mediaQueue[i].entry.chat === chat) {
+        if (mediaQueue[i].entry.chat === chat && (!account || mediaQueue[i].entry.account === account)) {
             const [task] = mediaQueue.splice(i, 1);
             task.resolve();
         }
     }
     for (const [key, entry] of active) {
-        if (entry.chat === chat) forgetEntry(key, entry);
+        if (entry.chat === chat && (!account || entry.account === account)) forgetEntry(key, entry);
     }
     for (const [key, entry] of deleted) {
         if (entry.chat === chat) forgetEntry(key, entry);
     }
     for (const key of [...activeByChat.keys()]) {
-        if (key.endsWith("|" + chat)) activeByChat.delete(key);
+        if (account ? key === chatKey(account, chat) : key.endsWith("|" + chat)) activeByChat.delete(key);
     }
     for (const key of [...deletedByChat.keys()]) {
-        if (key.endsWith("|" + chat)) deletedByChat.delete(key);
+        if (account ? key === chatKey(account, chat) : key.endsWith("|" + chat)) deletedByChat.delete(key);
     }
 }
 
