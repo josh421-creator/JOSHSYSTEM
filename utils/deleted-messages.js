@@ -52,6 +52,7 @@ function releaseBuffer(entry) {
     mediaBytes = Math.max(0, mediaBytes - entry.buffer.length);
     buffered.delete(entry);
     entry.buffer = null;
+    if (entry.mediaType) entry.mediaNote ||= "memory cap";
 }
 
 function forgetEntry(key, entry) {
@@ -333,8 +334,8 @@ export async function sendRecoveredMessage(sock, chat, entry) {
     const text = String(entry.text || "").slice(0, 1200);
     const hasBuffer = Boolean(entry.buffer?.length);
     const canCaption = hasBuffer && ["image", "video", "document"].includes(entry.mediaType);
-    const caption = (head + (text ? "\\n" + text : "")).slice(0, 950);
-    if (text && !canCaption) await sock.sendMessage(chat, { text: head + "\\n" + text });
+    const caption = (head + (text ? "\n" + text : "")).slice(0, 950);
+    if (text && !canCaption) await sock.sendMessage(chat, { text: head + "\n" + text });
 
     if (hasBuffer) {
         const bytes = Buffer.from(entry.buffer);
@@ -358,7 +359,8 @@ export async function sendRecoveredMessage(sock, chat, entry) {
     } else if (entry.mediaType) {
         const why = entry.mediaNote === "too large" ? "over the 2 MB media limit" :
             entry.mediaNote === "busy" ? "the media cache was busy" :
+            entry.mediaNote === "memory cap" ? "the memory limit was reached" :
             "media could not be cached";
-        await sock.sendMessage(chat, { text: head + "\\n[Media not retained: " + why + ".]" });
+        await sock.sendMessage(chat, { text: head + "\n[Media not retained: " + why + ".]" });
     }
 }
