@@ -491,15 +491,6 @@ const decodeHtml = s =>
     s.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
         .replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 
-async function googleSearch(query) {
-    const key = process.env.GOOGLE_SEARCH_KEY, cx = process.env.GOOGLE_SEARCH_CX;
-    if (!key || !cx) return null;
-    const { data } = await axios.get("https://www.googleapis.com/customsearch/v1", {
-        params: { key, cx, q: query, num: 5 }, timeout: 10000
-    });
-    return (data.items || []).map(i => `${i.title}\n${i.link}\n${i.snippet}`).join("\n\n") || null;
-}
-
 async function duckHtmlSearch(query) {
     const { data } = await axios.get("https://html.duckduckgo.com/html/", {
         params: { q: query }, timeout: 12000, headers: { "User-Agent": UA }
@@ -526,15 +517,6 @@ async function wikiSearch(query) {
         .join("\n\n") || null;
 }
 
-async function serperSearch(query) {
-    const key = process.env.SERPER_API_KEY;
-    if (!key) return null;
-    const { data } = await axios.post("https://google.serper.dev/search", { q: query, num: 5 }, {
-        headers: { "X-API-KEY": key, "Content-Type": "application/json" }, timeout: 10000
-    });
-    return (data.organic || []).map(i => `${i.title}\n${i.link}\n${i.snippet || ""}`).join("\n\n") || null;
-}
-
 async function duckInstantSearch(query) {
     const { data } = await axios.get("https://api.duckduckgo.com/", {
         params: { q: query, format: "json", no_html: 1, skip_disambig: 1 }, timeout: 8000, headers: { "User-Agent": UA }
@@ -548,7 +530,7 @@ async function duckInstantSearch(query) {
 }
 
 export async function webSearch(query) {
-    for (const run of [googleSearch, serperSearch, duckHtmlSearch, duckInstantSearch, wikiSearch]) {
+    for (const run of [duckHtmlSearch, duckInstantSearch, wikiSearch]) {
         try {
             const result = await run(query);
             if (result) return result.slice(0, 4000);
