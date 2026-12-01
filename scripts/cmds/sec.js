@@ -34,7 +34,7 @@ const LOOPBACK_TARGETS = new Set(["localhost", "127.0.0.1", "::1"]);
 function hostFromTarget(value) {
  const raw = String(value || "").trim();
  if (!raw) return "";
- const bareIp = raw.replace(/^\\[|\\]$/g, "");
+ const bareIp = raw.replace(/^\[|\]$/g, "");
  if (net.isIP(bareIp) === 6) return bareIp.toLowerCase();
  try {
   const parsed = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
