@@ -38,7 +38,6 @@
     "node-cron": "^4.2.0",
     "node-fetch": "^3.3.2",
     "os": "^0.1.2",
-    "pastebin-api": "^2.6.1",
     "pino": "^9.6.0",
     "qr-image": "^3.2.0",
     "qrcode-terminal": "^0.12.0",
