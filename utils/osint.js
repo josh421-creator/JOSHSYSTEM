@@ -1,5 +1,6 @@
 // Josh System - Open-source OSINT, phone/IP lookup, site stack inspector & Google Lens-style visual search.
 import axios from "axios";
+import { safePublicRequest } from "./safe-http.js";
 import { describeImage, deepResearch } from "./ai.js";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
@@ -81,7 +82,7 @@ export async function lookupIp(target) {
 
 export async function inspectSite(rawUrl) {
     const url = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
-    const res = await axios.get(url, { timeout: 12000, maxRedirects: 4, validateStatus: () => true, headers: { "User-Agent": UA } });
+    const res = await safePublicRequest(url, { timeout: 12000, maxContentLength: 2 * 1024 * 1024, validateStatus: () => true, headers: { "User-Agent": UA } });
     const html = String(res.data || "");
     const h = res.headers || {};
 
