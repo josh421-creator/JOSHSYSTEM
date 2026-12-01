@@ -56,8 +56,14 @@ function releaseBuffer(entry) {
 }
 
 function forgetEntry(key, entry) {
-    if (active.get(key) === entry) active.delete(key);
-    if (deleted.get(key) === entry) deleted.delete(key);
+    if (active.get(key) === entry) {
+        active.delete(key);
+        removeActiveKey(key, chatKey(entry.account, entry.chat));
+    }
+    if (deleted.get(key) === entry) {
+        deleted.delete(key);
+        removeDeletedKey(key, chatKey(entry.account, entry.chat));
+    }
     retained.delete(entry);
     releaseBuffer(entry);
 }
