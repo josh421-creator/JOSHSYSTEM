@@ -1,4 +1,4 @@
-import { spawn, execSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { panel } from "../../utils/menu.js";
 import os from "node:os";
 import path from "node:path";
@@ -7,7 +7,16 @@ import fs from "fs-extra";
 const TIMEOUT_MS = 60000;
 const MAX_OUTPUT = 3800;
 const sessions = new Map();
+const MAX_SESSIONS = 100;
+const MAX_SAVED_SCRIPT_BYTES = 256 * 1024;
+const SCRIPT_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}\.(?:sh|js|py)$/i;
 const CACHE_DIR = path.join(process.cwd(), "cache", "terminal");
+
+function rememberSession(jid, cwd) {
+ sessions.delete(jid);
+ sessions.set(jid, cwd);
+ while (sessions.size > MAX_SESSIONS) sessions.delete(sessions.keys().next().value);
+}
 
 function sysInfo() {
  const mem = os.totalmem(), free = os.freemem(), used = mem - free;
@@ -44,7 +53,12 @@ export default {
  async onRun({ message, args, event, sock }) {
   const jid = event.key.remoteJid;
   const sub = (args[0] || "").toLowerCase();
-  const cwd = sessions.get(jid) || process.cwd();
+  const savedCwd = sessions.get(jid);
+  if (savedCwd) {
+   sessions.delete(jid);
+   sessions.set(jid, savedCwd);
+  }
+  const cwd = savedCwd || process.cwd();
 
   // Change persistent working directory for this chat
   if (sub === "cd") {
@@ -53,7 +67,7 @@ export default {
    if (!await fs.pathExists(next) || !(await fs.stat(next)).isDirectory()) {
     return message.reply(panel("🖥️ Terminal / Error", [`Directory not found: ${next}`], "Josh System · Owner Terminal"));
    }
-   sessions.set(jid, next);
+   rememberSession(jid, next);
    return message.reply(panel("🖥️ Terminal / CWD", [`📂 ${next}`], "Josh System · Owner Terminal"));
   }
 
@@ -87,11 +101,14 @@ export default {
    if (scriptName === "save" && args[2]) {
     const name = args[2];
     const code = args.slice(3).join(" ");
+    if (!SCRIPT_NAME_RE.test(name || "")) return message.reply("Use a script name like audit.sh, helper.js, or check.py (letters, numbers, _ and - only).");
     if (!code) return message.reply("Provide the script code after the name.");
+    if (Buffer.byteLength(code, "utf8") > MAX_SAVED_SCRIPT_BYTES) return message.reply("Saved scripts are limited to 256 KB.");
     await fs.ensureDir(path.join(CACHE_DIR, "scripts"));
     await fs.writeFile(path.join(CACHE_DIR, "scripts", name), code);
     return message.reply(panel("🖥️ Terminal / Script Saved", [`📄 ${name} saved (${code.length} chars)`], "Josh System · Owner Terminal"));
    }
+   if (!SCRIPT_NAME_RE.test(scriptName)) return message.reply("Use a saved .sh, .js, or .py filename.");
    const scriptPath = path.join(CACHE_DIR, "scripts", scriptName);
    if (!await fs.pathExists(scriptPath)) return message.reply(`Script "${scriptName}" not found.`);
    const ext = path.extname(scriptName);
