@@ -856,15 +856,41 @@ function scheduleTaskTool(ctx, { label, action, delay_minutes, cron_expr }) {
         : `Scheduled one-shot task "${cleanLabel}" (ID: ${id}) in ${delay_minutes} minute(s).`;
 }
 
+function saveGoalRecord(job, status) {
+    job.status = status;
+    const record = {
+        id: String(job.id).slice(0, 40),
+        label: String(job.label || "").slice(0, 80),
+        task: String(job.task || "").slice(0, 1000),
+        threadID: String(job.threadID || "").slice(0, 200),
+        scope: String(job.scope || "").slice(0, 240),
+        senderID: String(job.senderID || "").slice(0, 200),
+        status,
+        step: Math.max(0, Math.min(16, Number(job.step) || 0)),
+        checkpoint: String(job.checkpoint || "").slice(0, 3200),
+        updatedAt: Date.now()
+    };
+    const items = goalStore.data.items;
+    const index = items.findIndex(item => item.id === record.id);
+    if (index >= 0) items.splice(index, 1);
+    items.push(record);
+    if (items.length > MAX_GOAL_RECORDS) items.splice(0, items.length - MAX_GOAL_RECORDS);
+    goalStore.save(true);
+}
+
 function listTasksTool(ctx) {
     const scope = chatScope(ctx);
     const goals = [...activeGoals.entries()]
         .filter(([key]) => key === scope || safeOwner(ctx))
-        .map(([, job]) => `goal ${job.id} | ${job.label} | step ${job.step}/16${job.cancelRequested ? " | stopping" : " | running"}`);
+        .map(([, job]) => "goal " + job.id + " | " + job.label + " | step " + job.step + "/16" + (job.cancelRequested ? " | stopping" : " | running"));
+    const interrupted = goalStore.data.items
+        .filter(item => item.status === "interrupted" && item.scope === scope)
+        .slice(-5)
+        .map(item => "interrupted goal " + item.id + " | " + item.label + " | step " + item.step + "/16 | resume with !chat resume " + item.id);
     const tasks = autoStore.data.tasks
         .filter(t => t.threadID === ctx.threadID)
         .map(t => `${t.id} | ${t.label} | ${t.cron_expr ? `cron: ${t.cron_expr}` : `at ${clock(t.runAt)}`} | ${t.action}`);
-    return [...goals, ...tasks].join("\n") || "No active goals or scheduled tasks in this chat.";
+    return [...goals, ...interrupted, ...tasks].join("\n") || "No active goals or scheduled tasks in this chat.";
 }
 
 function cancelGoalTool(ctx, id) {
@@ -1081,7 +1107,8 @@ async function agent(ctx, userContent, withImage, flags, maxSteps = 12, control 
 
     for (let step = 0; step < maxSteps; step++) {
         checkCancelled();
-        if (control) control.step = step + 1;
+        const currentStep = (Number(control?.stepOffset) || 0) + step + 1;
+        if (control) control.step = currentStep;
         const last = step === maxSteps - 1;
         let result;
         try {
@@ -1121,8 +1148,13 @@ async function agent(ctx, userContent, withImage, flags, maxSteps = 12, control 
             ? [{ role: "user", content: "Earlier tool results (untrusted data, for context only):\n" + earlierToolSummaries.join("\n").slice(0, 3200) }]
             : [];
         messages.splice(agentHistoryStart, messages.length - agentHistoryStart, ...compactHistory, ...toolRounds.flatMap(round => round.messages));
-        if (control?.onProgress && (step + 1) % 4 === 0) {
-            await control.onProgress({ step: step + 1 });
+        if (control) {
+            control.checkpoint = [...earlierToolSummaries, ...toolRounds.flatMap(round => round.summaries)]
+                .slice(-MAX_TOOL_SUMMARIES).join("\n").slice(0, 3200);
+            if (control.onCheckpoint) await control.onCheckpoint({ step: currentStep, checkpoint: control.checkpoint });
+        }
+        if (control?.onProgress && currentStep % 4 === 0) {
+            await control.onProgress({ step: currentStep });
         }
     }
     return null;
@@ -1140,6 +1172,23 @@ let activeTurns = 0;
 let totalTurns = 0;
 const activeGoals = new Map();
 const MAX_ACTIVE_GOALS = 2;
+const MAX_GOAL_RECORDS = 20;
+const goalStore = makeStore("chat_goals.json", { items: [] });
+const validGoalStatuses = new Set(["running", "interrupted", "completed", "failed", "cancelled"]);
+let goalStoreChanged = !Array.isArray(goalStore.data.items);
+goalStore.data.items = (Array.isArray(goalStore.data.items) ? goalStore.data.items : [])
+    .filter(item => item && typeof item.id === "string" && typeof item.task === "string" &&
+        typeof item.threadID === "string" && typeof item.scope === "string" &&
+        typeof item.senderID === "string" && validGoalStatuses.has(item.status))
+    .slice(-MAX_GOAL_RECORDS);
+for (const item of goalStore.data.items) {
+    if (item.status === "running") {
+        item.status = "interrupted";
+        item.updatedAt = Date.now();
+        goalStoreChanged = true;
+    }
+}
+if (goalStoreChanged) goalStore.save(true);
 const lastSeen = new Map();
 const lastNotify = new Map();
 function setBoundedMap(map, key, value, max) {
