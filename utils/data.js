@@ -40,7 +40,8 @@ export async function initSQLite() {
         await runSQL(sql);
     }
 
-    await runSQL("CREATE INDEX IF NOT EXISTS idx_userData_money ON userData(money DESC)");
+    await runSQL("CREATE INDEX IF NOT EXISTS idx_userData_money_id ON userData(money DESC, id ASC)");
+    await runSQL("DROP INDEX IF EXISTS idx_userData_money");
 }
 
 // The built-in database only accepts null, numbers, text and binary.
