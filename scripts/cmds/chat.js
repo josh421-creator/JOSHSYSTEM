@@ -1070,6 +1070,11 @@ async function agent(ctx, userContent, withImage, flags, maxSteps = 12, control 
     ];
     const kind = withImage ? "vision" : "text";
     const activeTools = flags.owner ? OWNER_TOOLS : TOOLS;
+    const agentHistoryStart = messages.length;
+    const toolRounds = [];
+    const earlierToolSummaries = [];
+    const MAX_FULL_TOOL_ROUNDS = 4;
+    const MAX_TOOL_SUMMARIES = 12;
     const checkCancelled = () => {
         if (control?.cancelRequested) throw new Error("Goal cancelled by request.");
     };
@@ -1091,14 +1096,31 @@ async function agent(ctx, userContent, withImage, flags, maxSteps = 12, control 
         if (!calls.length) return stripThinking(reply.content) || null;
 
         const boundedCalls = calls.slice(0, 3);
-        messages.push({ role: "assistant", content: reply.content || "", tool_calls: boundedCalls });
+        const roundMessages = [{ role: "assistant", content: reply.content || "", tool_calls: boundedCalls }];
+        const roundSummaries = [];
         for (const call of boundedCalls) {
             checkCancelled();
             let args = {};
             try { args = JSON.parse(call.function?.arguments || "{}"); } catch (error) {}
             const output = await runTool(ctx, call.function?.name, args);
-            messages.push({ role: "tool", tool_call_id: call.id, content: String(output).slice(0, 3500) });
+            const toolName = String(call.function?.name || "tool").slice(0, 48);
+            const toolOutput = String(output);
+            roundMessages.push({ role: "tool", tool_call_id: call.id, content: toolOutput.slice(0, 3500) });
+            roundSummaries.push(`${toolName}: ${toolOutput.replace(/\\s+/g, " ").slice(0, 220)}`);
         }
+
+        toolRounds.push({ messages: roundMessages, summaries: roundSummaries });
+        while (toolRounds.length > MAX_FULL_TOOL_ROUNDS) {
+            earlierToolSummaries.push(...toolRounds.shift().summaries);
+        }
+        if (earlierToolSummaries.length > MAX_TOOL_SUMMARIES) {
+            earlierToolSummaries.splice(0, earlierToolSummaries.length - MAX_TOOL_SUMMARIES);
+        }
+
+        const compactHistory = earlierToolSummaries.length
+            ? [{ role: "assistant", content: "Earlier tool results (compact memory):\\n" + earlierToolSummaries.join("\\n").slice(0, 3200) }]
+            : [];
+        messages.splice(agentHistoryStart, messages.length - agentHistoryStart, ...compactHistory, ...toolRounds.flatMap(round => round.messages));
     }
     return null;
 }
