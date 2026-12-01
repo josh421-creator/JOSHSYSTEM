@@ -64,7 +64,7 @@ export default {
                     ], "Josh System · Wandbox")
                 }, { quoted: event });
             } catch {
-                return message.reply("The public compiler list is unavailable right now.");
+                return sock.sendMessage(chatId, { text: "The public compiler list is unavailable right now." }, { quoted: event });
             }
         }
 
@@ -75,7 +75,7 @@ export default {
         if (separator >= 0) {
             const before = tokens.slice(0, separator);
             if (before.length && before[0] !== "--stdin") {
-                return message.reply("Use !run <language> --stdin <input> -- <code>.");
+                return sock.sendMessage(chatId, { text: "Use !run <language> --stdin <input> -- <code>." }, { quoted: event });
             }
             if (before[0] === "--stdin") stdin = before.slice(1).join(" ");
             code = tokens.slice(separator + 1).join(" ");
