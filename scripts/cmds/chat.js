@@ -110,6 +110,67 @@ function remember(id, role, content) {
 const LOG_MAX = 120, LOG_KEEP = 60;
 const compacting = new Set();
 
+// Clamp old files too: per-request limits alone do not bound data loaded from prior versions.
+function trimScopeKeys(store) {
+    let changed = false;
+    while (Object.keys(store).length > MAX_CHAT_SCOPES) {
+        delete store[Object.keys(store)[0]];
+        changed = true;
+    }
+    return changed;
+}
+function normalizeHistory(list) {
+    if (!Array.isArray(list)) return [];
+    return list.slice(-MAX_HISTORY * 2)
+        .filter(item => item && ["user", "assistant"].includes(item.role))
+        .map(item => ({ role: item.role, content: String(item.content || "").slice(0, 1200) }));
+}
+function normalizeFacts(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter(item => typeof item === "string" && item.trim())
+        .map(item => item.trim().slice(0, 240)).slice(-60);
+}
+let historyChanged = trimScopeKeys(history);
+for (const [scope, list] of Object.entries(history)) {
+    const next = normalizeHistory(list);
+    if (JSON.stringify(next) !== JSON.stringify(list)) { history[scope] = next; historyChanged = true; }
+}
+if (historyChanged) historyStore.save(true);
+
+let logChanged = trimScopeKeys(chatLog);
+for (const [scope, entry] of Object.entries(chatLog)) {
+    const next = {
+        summary: String(entry?.summary || "").slice(-1800),
+        msgs: (Array.isArray(entry?.msgs) ? entry.msgs : []).slice(-LOG_MAX).map(item => ({
+            n: String(item?.n || "User").slice(0, 80),
+            t: String(item?.t || "").replace(/\\s+/g, " ").trim().slice(0, 300),
+            ts: Number(item?.ts) || 0,
+            b: item?.b ? 1 : 0
+        }))
+    };
+    if (JSON.stringify(next) !== JSON.stringify(entry)) { chatLog[scope] = next; logChanged = true; }
+}
+if (logChanged) logStore.save(true);
+
+let settingsChanged = trimScopeKeys(settings);
+if (settingsChanged) settingsStore.save(true);
+let modesChanged = trimScopeKeys(modes);
+if (modesChanged) modesStore.save(true);
+
+if (!Array.isArray(memory.owner)) memory.owner = [];
+const cleanOwnerFacts = normalizeFacts(memory.owner);
+if (JSON.stringify(cleanOwnerFacts) !== JSON.stringify(memory.owner)) { memory.owner = cleanOwnerFacts; memoryStore.save(true); }
+if (!memory.threads || typeof memory.threads !== "object" || Array.isArray(memory.threads)) {
+    memory.threads = {};
+    memoryStore.save(true);
+}
+let memoryChanged = trimScopeKeys(memory.threads);
+for (const [scope, list] of Object.entries(memory.threads)) {
+    const next = normalizeFacts(list);
+    if (JSON.stringify(next) !== JSON.stringify(list)) { memory.threads[scope] = next; memoryChanged = true; }
+}
+if (memoryChanged) memoryStore.save(true);
+
 async function compactLog(thread) {
     const entry = chatLog[thread];
     if (!entry || compacting.has(thread) || entry.msgs.length <= LOG_MAX) return;
@@ -809,13 +870,45 @@ async function runTool(ctx, name, args) {
 /* ------------------------------------------------------------------ */
 /*  Persona                                                             */
 /* ------------------------------------------------------------------ */
-async function systemPrompt(ctx, { owner, away }) {
+const MEMORY_STOP_WORDS = new Set(["about","after","again","also","and","are","because","been","being","can","could","did","does","doing","for","from","get","got","had","has","have","her","here","him","his","how","into","its","just","like","may","more","most","not","our","out","over","she","should","some","than","that","the","their","them","then","there","these","they","this","those","through","too","under","use","very","was","were","what","when","where","which","who","will","with","would","you","your"]);
+function memoryTokens(text) {
+    return new Set((String(text || "").toLowerCase().match(/[a-z0-9]{3,}/g) || [])
+        .filter(token => !MEMORY_STOP_WORDS.has(token)).slice(0, 120));
+}
+function selectRelevantFacts(facts, query, limit = 24) {
+    const unique = [...new Set(facts.filter(item => typeof item === "string" && item.trim()))];
+    if (unique.length <= limit) return unique;
+    const queryTokens = memoryTokens(String(query || "").slice(0, 3000));
+    if (!queryTokens.size) return unique.slice(-limit);
+    const documents = unique.map(fact => memoryTokens(fact));
+    const frequency = new Map();
+    for (const tokens of documents) for (const token of tokens) frequency.set(token, (frequency.get(token) || 0) + 1);
+    const scored = unique.map((fact, index) => {
+        let score = 0;
+        for (const token of documents[index]) {
+            if (queryTokens.has(token)) score += Math.log(1 + unique.length / (1 + frequency.get(token)));
+        }
+        return { fact, index, score: score / Math.sqrt(Math.max(1, documents[index].size)) };
+    });
+    const chosen = new Map();
+    for (const item of unique.map((fact, index) => ({ fact, index })).slice(-4)) chosen.set(item.index, item.fact);
+    scored.filter(item => item.score > 0)
+        .sort((a, b) => b.score - a.score || b.index - a.index)
+        .slice(0, limit - chosen.size)
+        .forEach(item => chosen.set(item.index, item.fact));
+    if (chosen.size < limit) {
+        for (let i = unique.length - 1; i >= 0 && chosen.size < limit; i--) chosen.set(i, unique[i]);
+    }
+    return [...chosen.entries()].sort((a, b) => a[0] - b[0]).map(([, fact]) => fact);
+}
+
+async function systemPrompt(ctx, { owner, away }, query = "") {
     const now = new Date();
     const stamp = now.toLocaleString("en-GB", { timeZone: TZ, dateStyle: "full", timeStyle: "short" });
     const where = await chatDescription(ctx);
     const sk = chatScope(ctx);
     const entry = chatLog[sk];
-    const facts = [...(owner ? memory.owner : []), ...(memory.threads[sk] || [])].slice(-40);
+    const facts = selectRelevantFacts([...(owner ? memory.owner : []), ...(memory.threads[sk] || [])], query);
     const recent = recentLines(sk);
 
     const parts = [
@@ -856,7 +949,7 @@ away ? `AWAY MODE: Josh is away and you're covering this chat for him. Reply nat
 async function agent(ctx, userContent, withImage, flags, maxSteps = 12, control = null) {
     const sk = chatScope(ctx);
     const messages = [
-        { role: "system", content: await systemPrompt(ctx, flags) },
+        { role: "system", content: await systemPrompt(ctx, flags, userContent) },
         ...getHistory(sk),
         { role: "user", content: userContent }
     ];
