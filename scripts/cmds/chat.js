@@ -1106,7 +1106,7 @@ async function agent(ctx, userContent, withImage, flags, maxSteps = 12, control 
             const toolName = String(call.function?.name || "tool").slice(0, 48);
             const toolOutput = String(output);
             roundMessages.push({ role: "tool", tool_call_id: call.id, content: toolOutput.slice(0, 3500) });
-            roundSummaries.push(`${toolName}: ${toolOutput.replace(/\\s+/g, " ").slice(0, 220)}`);
+            roundSummaries.push(`${toolName}: ${toolOutput.replace(/\s+/g, " ").slice(0, 220)}`);
         }
 
         toolRounds.push({ messages: roundMessages, summaries: roundSummaries });
